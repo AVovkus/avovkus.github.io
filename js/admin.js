@@ -106,6 +106,14 @@
     els.carTransmission = document.getElementById("car-transmission");
     els.carDrive = document.getElementById("car-drive");
     els.carBodyType = document.getElementById("car-body-type");
+    els.bodyTypeCombobox = document.getElementById("body-type-combobox");
+    els.bodyTypeTrigger = document.getElementById("body-type-trigger");
+    els.bodyTypeTriggerText = document.getElementById("body-type-trigger-text");
+    els.bodyTypePopover = document.getElementById("body-type-popover");
+    els.bodyTypeSearch = document.getElementById("body-type-search");
+    els.bodyTypeList = document.getElementById("body-type-list");
+    els.bodyTypeAddRow = document.getElementById("body-type-add-row");
+    els.bodyTypeAddBtn = document.getElementById("body-type-add-btn");
     els.carColor = document.getElementById("car-color");
     els.carDesc = document.getElementById("car-desc");
     els.carPhotosInput = document.getElementById("car-photos-input");
@@ -476,7 +484,26 @@
 
   var brandCombo = null;
   var modelCombo = null;
+  var bodyTypeCombo = null;
+  var customBodyTypes = [];
   var adminCombos = [];
+
+  var DEFAULT_BODY_TYPES = [
+    "Седан",
+    "Кросовер",
+    "Універсал",
+    "Хетчбек",
+    "Мінівен",
+    "Мікровен",
+    "Бус",
+    "Пікап",
+    "Позашляховик",
+    "Ліфтбек",
+    "Купе",
+    "Кабріолет",
+    "Мікроавтобус",
+    "Мотоцикл"
+  ];
 
   function normalizeCatalogLabel(value) {
     return String(value || "").replace(/\s+/g, " ").trim();
@@ -552,6 +579,39 @@
     var matchedKey = findCatalogBrandKey(catalog, cleanBrand);
     var models = matchedKey && Array.isArray(catalog[matchedKey]) ? catalog[matchedKey].slice() : [];
     return models.sort(compareVehicleLabels);
+  }
+
+  function capitalizeFirstLetter(text) {
+    var clean = normalizeCatalogLabel(text);
+    if (!clean) return "";
+    return clean.charAt(0).toUpperCase() + clean.slice(1);
+  }
+
+  function getSortedBodyTypes() {
+    var map = {};
+    var addBody = function (raw) {
+      var label = capitalizeFirstLetter(raw);
+      var key = label.toLowerCase();
+      if (key && !map[key]) map[key] = label;
+    };
+
+    DEFAULT_BODY_TYPES.forEach(addBody);
+    (Array.isArray(state.cars) ? state.cars : []).forEach(function (car) {
+      addBody(car && car.bodyType);
+    });
+    customBodyTypes.forEach(addBody);
+
+    return Object.keys(map)
+      .map(function (k) { return map[k]; })
+      .sort(function (a, b) {
+        return a.localeCompare(b, "uk", { sensitivity: "base" });
+      });
+  }
+
+  function resolveBodyTypeValue(rawBody) {
+    var clean = capitalizeFirstLetter(rawBody);
+    if (!clean) return "";
+    return findCaseInsensitiveMatch(getSortedBodyTypes(), clean) || clean;
   }
 
   function buildSettingsPayload(baseCfg, patch) {
@@ -704,7 +764,7 @@
           opts.addBtnEl.setAttribute("data-mode", "create");
           opts.addRowEl.hidden = false;
         } else if (!cleanQuery) {
-          opts.addBtnEl.textContent = "+ Додати нову " + opts.entityLabelAccusative + "...";
+          opts.addBtnEl.textContent = opts.addEmptyBtnText || ("+ Додати нову " + opts.entityLabelAccusative + "...");
           opts.addBtnEl.setAttribute("data-mode", "focus");
           opts.addRowEl.hidden = false;
         } else {
@@ -919,6 +979,33 @@
         return cleanModel;
       }
     });
+
+    bodyTypeCombo = createAdminCombobox({
+      comboboxEl: els.bodyTypeCombobox,
+      triggerEl: els.bodyTypeTrigger,
+      triggerTextEl: els.bodyTypeTriggerText,
+      hiddenInputEl: els.carBodyType,
+      popoverEl: els.bodyTypePopover,
+      searchInputEl: els.bodyTypeSearch,
+      listEl: els.bodyTypeList,
+      addRowEl: els.bodyTypeAddRow,
+      addBtnEl: els.bodyTypeAddBtn,
+      placeholder: "Оберіть або додайте кузов",
+      searchPlaceholder: "Знайти або вписати кузов...",
+      addFocusPlaceholder: "Введіть назву типу кузова...",
+      emptyListText: "Типів кузова не знайдено",
+      entityLabelGenitive: "кузов",
+      entityLabelAccusative: "кузов",
+      addEmptyBtnText: "+ Додати інший кузов...",
+      getItems: getSortedBodyTypes,
+      onAdd: function (newBody) {
+        var clean = capitalizeFirstLetter(newBody);
+        if (clean && !findCaseInsensitiveMatch(customBodyTypes, clean)) {
+          customBodyTypes.push(clean);
+        }
+        return clean;
+      }
+    });
   }
 
   var DEFAULT_IMPORT_HINT = "Підтягує марку, модель, рік, пробіг, ціну, характеристики, опис та фото.";
@@ -984,7 +1071,11 @@
     if (imported.engineLabel && els.carEngineLabel) els.carEngineLabel.value = imported.engineLabel;
     if (imported.transmission && els.carTransmission) els.carTransmission.value = imported.transmission;
     if (imported.drive && els.carDrive) els.carDrive.value = imported.drive;
-    if (imported.bodyType && els.carBodyType) els.carBodyType.value = imported.bodyType;
+    if (imported.bodyType) {
+      var resolvedBody = resolveBodyTypeValue(imported.bodyType);
+      if (bodyTypeCombo) bodyTypeCombo.setValue(resolvedBody);
+      else if (els.carBodyType) els.carBodyType.value = resolvedBody;
+    }
     if (imported.color && els.carColor) els.carColor.value = imported.color;
     if (imported.description && els.carDesc) els.carDesc.value = imported.description;
 
@@ -1064,6 +1155,11 @@
     } else if (els.carModel) {
       els.carModel.value = "";
     }
+    if (bodyTypeCombo) {
+      bodyTypeCombo.setValue("");
+    } else if (els.carBodyType) {
+      els.carBodyType.value = "";
+    }
     closeAllAdminCombos(null);
     els.carYear.value = String(new Date().getFullYear() - 5);
     els.carMileage.value = "150";
@@ -1111,7 +1207,12 @@
     els.carVehicleType.value = car.vehicleType || "passenger";
     els.carTransmission.value = car.transmission;
     els.carDrive.value = car.drive;
-    els.carBodyType.value = car.bodyType;
+    var loadedBody = resolveBodyTypeValue(car.bodyType);
+    if (bodyTypeCombo) {
+      bodyTypeCombo.setValue(loadedBody);
+    } else {
+      els.carBodyType.value = loadedBody;
+    }
     els.carColor.value = car.color;
     els.carDesc.value = car.description;
 
@@ -1571,7 +1672,7 @@
         engineLabel: String(els.carEngineLabel.value || "").trim(),
         transmission: String(els.carTransmission.value || "").trim(),
         drive: String(els.carDrive.value || "").trim(),
-        bodyType: String(els.carBodyType.value || "").trim(),
+        bodyType: bodyTypeCombo ? bodyTypeCombo.getValue() : String(els.carBodyType.value || "").trim(),
         vehicleType: els.carVehicleType.value || "passenger",
         color: String(els.carColor.value || "").trim(),
         status: els.carStatus.value || "В наявності",

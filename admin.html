@@ -290,8 +290,39 @@
 
               <div class="form-grid-2">
                 <div class="field">
-                  <label for="car-body-type" class="field__label">Кузов</label>
-                  <input type="text" id="car-body-type" class="field__input" placeholder="Седан / Кросовер / Універсал" />
+                  <label for="body-type-trigger" class="field__label">Кузов</label>
+                  <div class="admin-combobox" id="body-type-combobox">
+                    <button
+                      type="button"
+                      class="admin-combo-trigger is-placeholder"
+                      id="body-type-trigger"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                    >
+                      <span class="admin-combo-trigger__text" id="body-type-trigger-text">Оберіть або додайте кузов</span>
+                      <svg class="admin-combo-trigger__arrow" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                        <path d="M8.5 2L3.5 6L8.5 10V2Z" fill="#f15f27" />
+                      </svg>
+                    </button>
+                    <input type="hidden" id="car-body-type" value="" />
+
+                    <div class="admin-combo-popover" id="body-type-popover" hidden>
+                      <div class="admin-combo-search-wrap">
+                        <input
+                          type="search"
+                          id="body-type-search"
+                          class="admin-combo-search"
+                          placeholder="Знайти або вписати кузов..."
+                          autocomplete="off"
+                          aria-label="Пошук або додавання типу кузова"
+                        />
+                      </div>
+                      <ul class="admin-combo-list" id="body-type-list" role="listbox" aria-label="Список типів кузова"></ul>
+                      <div class="admin-combo-add-row" id="body-type-add-row" hidden>
+                        <button type="button" class="admin-combo-add-btn" id="body-type-add-btn"></button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
                 <div class="field">
                   <label for="car-color" class="field__label">Колір</label>
@@ -488,6 +519,6 @@
   <script defer src="js/data.js?v=20261124"></script>
   <script defer src="js/vehicles.js?v=20261128"></script>
   <script defer src="js/store.js?v=20261128j"></script>
-  <script defer src="js/admin.js?v=20261128-6"></script>
+  <script defer src="js/admin.js?v=20261129-1"></script>
 </body>
 </html>
