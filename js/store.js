@@ -408,31 +408,132 @@
     }
   }
 
-  function refreshSupabaseSession(session) {
+  var refreshInFlight = null;
+
+  function createAuthExpiredError(message) {
+    var err = new Error(message || "Сесія завершилася. Увійдіть повторно.");
+    err.code = "AUTH_EXPIRED";
+    return err;
+  }
+
+  function getJwtExpSeconds(token) {
+    if (!token || typeof token !== "string") return null;
+    var parts = token.split(".");
+    if (parts.length < 2) return null;
+    try {
+      var b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4 !== 0) b64 += "=";
+      var payloadJson = typeof atob === "function" ? atob(b64) : "";
+      if (!payloadJson) return null;
+      var payload = JSON.parse(payloadJson);
+      var exp = Number(payload && payload.exp);
+      return !isNaN(exp) && exp > 0 ? exp : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isTokenExpiredOrExpiringSoon(token, leewaySec) {
+    var exp = getJwtExpSeconds(token);
+    if (!exp) return false;
+    var nowSec = Math.floor(Date.now() / 1000);
+    return nowSec >= exp - (typeof leewaySec === "number" ? leewaySec : 60);
+  }
+
+  function isAuthExpiredMessage(status, text) {
+    if (status === 401) return true;
+    var lower = String(text || "").toLowerCase();
+    if (status === 400 || status === 403) {
+      return (
+        lower.indexOf('"exp" claim') !== -1 ||
+        lower.indexOf("exp claim") !== -1 ||
+        lower.indexOf("jwt expired") !== -1 ||
+        lower.indexOf("invalid jwt") !== -1 ||
+        lower.indexOf("token is expired") !== -1 ||
+        lower.indexOf("auth_expired") !== -1 ||
+        lower.indexOf("session_not_found") !== -1
+      );
+    }
+    return false;
+  }
+
+  function refreshSupabaseSession(failedAccessToken) {
     var sb = getSupabaseConfig();
+    var latest = getSession();
+    if (
+      latest &&
+      latest.accessToken &&
+      failedAccessToken &&
+      latest.accessToken !== failedAccessToken &&
+      !isTokenExpiredOrExpiringSoon(latest.accessToken, 10)
+    ) {
+      return Promise.resolve(latest);
+    }
+    if (refreshInFlight) {
+      return refreshInFlight;
+    }
+
+    var session = latest;
     if (!sb.configured || !session || !session.refreshToken) {
       return Promise.reject(new Error("Refresh token missing"));
     }
-    return fetch(sb.url + "/auth/v1/token?grant_type=refresh_token", {
+
+    refreshInFlight = fetch(sb.url + "/auth/v1/token?grant_type=refresh_token", {
       method: "POST",
       headers: {
         apikey: sb.anonKey,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ refresh_token: session.refreshToken })
-    }).then(function (res) {
-      if (!res.ok) throw new Error("Session refresh failed");
-      return res.json();
-    }).then(function (data) {
-      var nextSess = {
-        mode: "supabase",
-        email: (data.user && data.user.email) || session.email,
-        accessToken: data.access_token,
-        refreshToken: data.refresh_token || session.refreshToken
-      };
-      setSession(nextSess);
-      return nextSess;
-    });
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error("Session refresh failed");
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !data.access_token) {
+          throw new Error("Session refresh failed");
+        }
+        var nextSess = {
+          mode: "supabase",
+          email: (data.user && data.user.email) || session.email,
+          accessToken: data.access_token,
+          refreshToken: data.refresh_token || session.refreshToken
+        };
+        setSession(nextSess);
+        return nextSess;
+      })
+      .then(
+        function (nextSess) {
+          refreshInFlight = null;
+          return nextSess;
+        },
+        function (err) {
+          refreshInFlight = null;
+          throw err;
+        }
+      );
+
+    return refreshInFlight;
+  }
+
+  function ensureValidSupabaseSession() {
+    var sb = getSupabaseConfig();
+    var session = getSession();
+    if (!sb.configured || !session || session.mode !== "supabase") {
+      return Promise.resolve(session);
+    }
+    if (!session.accessToken || isTokenExpiredOrExpiringSoon(session.accessToken, 60)) {
+      if (!session.refreshToken) {
+        setSession(null);
+        return Promise.reject(createAuthExpiredError());
+      }
+      return refreshSupabaseSession(session.accessToken).catch(function () {
+        setSession(null);
+        throw createAuthExpiredError();
+      });
+    }
+    return Promise.resolve(session);
   }
 
   function supabaseFetch(path, opts, retried) {
@@ -440,41 +541,39 @@
     if (!sb.configured) return Promise.reject(new Error("Supabase не налаштовано"));
 
     var options = opts || {};
-    var headers = Object.assign(
-      {
-        apikey: sb.anonKey
-      },
-      options.headers || {}
-    );
+    var prepareAuth = options.useAuth
+      ? ensureValidSupabaseSession()
+      : Promise.resolve(getSession());
 
-    if (!options.isUpload && !headers["Content-Type"]) {
-      headers["Content-Type"] = "application/json";
-    }
+    return prepareAuth.then(function (session) {
+      var headers = Object.assign(
+        {
+          apikey: sb.anonKey
+        },
+        options.headers || {}
+      );
 
-    var session = getSession();
-    if (options.useAuth && session && session.accessToken) {
-      headers.Authorization = "Bearer " + session.accessToken;
-    }
-
-    return fetch(sb.url + path, {
-      method: options.method || "GET",
-      headers: headers,
-      body: options.body
-    }).then(function (res) {
-      if (res.status === 401 && options.useAuth && !retried) {
-        return refreshSupabaseSession(session)
-          .then(function () {
-            return supabaseFetch(path, opts, true);
-          })
-          .catch(function () {
-            setSession(null);
-            var expiredErr = new Error("Сесія завершилася. Увійдіть повторно.");
-            expiredErr.code = "AUTH_EXPIRED";
-            throw expiredErr;
-          });
+      if (!options.isUpload && !headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
       }
 
-      if (!res.ok) {
+      var usedToken = "";
+      if (options.useAuth && session && session.accessToken) {
+        usedToken = session.accessToken;
+        headers.Authorization = "Bearer " + usedToken;
+      }
+
+      return fetch(sb.url + path, {
+        method: options.method || "GET",
+        headers: headers,
+        body: options.body
+      }).then(function (res) {
+        if (res.ok) {
+          if (res.status === 204) return null;
+          var ct = res.headers.get("content-type") || "";
+          return ct.indexOf("application/json") !== -1 ? res.json() : res.text();
+        }
+
         return res.text().then(function (txt) {
           var msg = txt || "HTTP " + res.status;
           var apiCode = "";
@@ -483,18 +582,28 @@
             msg = parsed.error_description || parsed.message || parsed.msg || parsed.error || msg;
             if (parsed.code) apiCode = String(parsed.code);
           } catch (e) {}
+
+          var combined = msg + " " + txt + " " + apiCode;
+          if (options.useAuth && !retried && isAuthExpiredMessage(res.status, combined)) {
+            return refreshSupabaseSession(usedToken)
+              .then(function () {
+                return supabaseFetch(path, opts, true);
+              })
+              .catch(function () {
+                setSession(null);
+                throw createAuthExpiredError();
+              });
+          }
+
           var httpErr = new Error(msg);
           if (apiCode) httpErr.code = apiCode;
-          if (res.status === 401) {
+          if (res.status === 401 || (options.useAuth && isAuthExpiredMessage(res.status, combined))) {
             setSession(null);
-            httpErr.code = "AUTH_EXPIRED";
+            httpErr = createAuthExpiredError();
           }
           throw httpErr;
         });
-      }
-      if (res.status === 204) return null;
-      var ct = res.headers.get("content-type") || "";
-      return ct.indexOf("application/json") !== -1 ? res.json() : res.text();
+      });
     });
   }
 
@@ -1318,6 +1427,7 @@
     normalizeCar: normalizeCar,
     mergeCustomCatalog: mergeCustomCatalog,
     getSession: getSession,
+    ensureValidSession: ensureValidSupabaseSession,
     getLocalPassword: getLocalPassword,
     setLocalPassword: setLocalPassword,
     login: login,
