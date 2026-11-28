@@ -1264,6 +1264,7 @@
       }
     }
     els.setLocalPassword.value = "";
+    setPasswordVisibility(els.setLocalPassword, false);
   }
 
   function refreshState() {
@@ -1327,13 +1328,37 @@
     });
   }
 
+  function setPasswordVisibility(inputEl, visible) {
+    if (!inputEl) return;
+    var show = Boolean(visible);
+    inputEl.type = show ? "text" : "password";
+    var btn = document.querySelector('[data-password-toggle="' + inputEl.id + '"]');
+    if (btn) {
+      btn.classList.toggle("is-visible", show);
+      btn.setAttribute("aria-pressed", String(show));
+      var label = show ? "Приховати пароль" : "Показати пароль";
+      btn.setAttribute("aria-label", label);
+      btn.setAttribute("title", label);
+    }
+  }
+
   function showLogin() {
     els.loginView.hidden = false;
     els.dashboardView.hidden = true;
     els.logoutBtn.hidden = true;
+    setPasswordVisibility(els.loginPassword, false);
   }
 
   function bindEvents() {
+    document.querySelectorAll("[data-password-toggle]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var targetId = btn.getAttribute("data-password-toggle");
+        var inputEl = targetId ? document.getElementById(targetId) : null;
+        if (!inputEl) return;
+        setPasswordVisibility(inputEl, inputEl.type === "password");
+      });
+    });
+
     els.loginForm.addEventListener("submit", function (e) {
       e.preventDefault();
       els.loginError.hidden = true;
@@ -1344,6 +1369,7 @@
         })
         .then(function () {
           els.loginPassword.value = "";
+          setPasswordVisibility(els.loginPassword, false);
           showDashboard();
         })
         .catch(function (err) {
