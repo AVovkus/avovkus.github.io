@@ -347,18 +347,88 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   margin-bottom: 8px;
 }
 
-.filter-range__value {
-  font-size: 12px;
-  font-weight: 800;
-  color: #111827;
-  white-space: nowrap;
+.filter-range__inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
 }
 
-.filter-slot--range.is-filtered .filter-range__value {
+.filter-range__box {
+  display: inline-flex;
+  align-items: center;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding-right: 5px;
+  transition: border-color 0.15s ease;
+  cursor: text;
+}
+
+.filter-range__box:focus-within,
+.filter-range__num:focus {
+  border-color: #fb6720;
+  outline: none;
+}
+
+.filter-range__num {
+  width: 50px;
+  min-width: 0;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #111827;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  padding: 2px 4px;
+  line-height: 1.3;
+  -moz-appearance: textfield;
+  appearance: textfield;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.filter-range__num--price {
+  width: 58px;
+  border: none;
+  background: transparent;
+  text-align: right;
+  padding: 2px 2px 2px 5px;
+}
+
+.filter-range__num::-webkit-inner-spin-button,
+.filter-range__num::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.filter-range__num:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.filter-range__unit {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6b7280;
+  line-height: 1;
+  user-select: none;
+}
+
+.filter-range__dash {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b7280;
+  user-select: none;
+}
+
+.filter-slot--range.is-filtered .filter-range__num,
+.filter-slot--range.is-filtered .filter-range__unit {
   color: #fb6720;
 }
 

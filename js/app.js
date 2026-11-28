@@ -83,15 +83,18 @@
     els.mobileMenu = document.getElementById("mobile-menu");
     els.navLinks = document.querySelectorAll("[data-nav]");
 
+    els.lotFilters = document.getElementById("lot-filters");
     els.filterBrand = document.getElementById("filter-brand");
     els.filterFuel = document.getElementById("filter-fuel");
     els.filterYearSlot = document.getElementById("filter-year-slot");
-    els.filterYearDisplay = document.getElementById("filter-year-display");
+    els.filterYearFrom = document.getElementById("filter-year-from");
+    els.filterYearTo = document.getElementById("filter-year-to");
     els.filterYearFill = document.getElementById("filter-year-fill");
     els.filterYearMin = document.getElementById("filter-year-min");
     els.filterYearMax = document.getElementById("filter-year-max");
     els.filterPriceSlot = document.getElementById("filter-price-slot");
-    els.filterPriceDisplay = document.getElementById("filter-price-display");
+    els.filterPriceFrom = document.getElementById("filter-price-from");
+    els.filterPriceTo = document.getElementById("filter-price-to");
     els.filterPriceFill = document.getElementById("filter-price-fill");
     els.filterPriceMin = document.getElementById("filter-price-min");
     els.filterPriceMax = document.getElementById("filter-price-max");
@@ -375,7 +378,7 @@
     return { minYear: minY, maxYear: maxY, minPrice: minP, maxPrice: maxP };
   }
 
-  function updateSingleDualRange(minInput, maxInput, fillEl, displayEl, minVal, maxVal, minBound, maxBound, formatter) {
+  function updateSingleDualRange(minInput, maxInput, fillEl, fromNumEl, toNumEl, minVal, maxVal, minBound, maxBound) {
     if (minInput) {
       minInput.value = String(minVal);
       minInput.style.zIndex =
@@ -396,8 +399,11 @@
       fillEl.style.left = leftPct + "%";
       fillEl.style.width = (rightPct - leftPct) + "%";
     }
-    if (displayEl) {
-      displayEl.textContent = minVal === maxVal ? formatter(minVal) : formatter(minVal) + " — " + formatter(maxVal);
+    if (fromNumEl && document.activeElement !== fromNumEl) {
+      fromNumEl.value = String(minVal);
+    }
+    if (toNumEl && document.activeElement !== toNumEl) {
+      toNumEl.value = String(maxVal);
     }
   }
 
@@ -408,23 +414,23 @@
       els.filterYearMin,
       els.filterYearMax,
       els.filterYearFill,
-      els.filterYearDisplay,
+      els.filterYearFrom,
+      els.filterYearTo,
       f.yearMin,
       f.yearMax,
       b.minYear,
-      b.maxYear,
-      function (v) { return String(v); }
+      b.maxYear
     );
     updateSingleDualRange(
       els.filterPriceMin,
       els.filterPriceMax,
       els.filterPriceFill,
-      els.filterPriceDisplay,
+      els.filterPriceFrom,
+      els.filterPriceTo,
       f.priceMin,
       f.priceMax,
       b.minPrice,
-      b.maxPrice,
-      formatUsdSpaced
+      b.maxPrice
     );
   }
 
@@ -442,6 +448,12 @@
       var sameYear = b.minYear >= b.maxYear;
       els.filterYearMin.disabled = sameYear;
       els.filterYearMax.disabled = sameYear;
+      [els.filterYearFrom, els.filterYearTo].forEach(function (inp) {
+        if (!inp) return;
+        inp.min = String(b.minYear);
+        inp.max = String(b.maxYear);
+        inp.disabled = sameYear;
+      });
     }
 
     if (els.filterPriceMin && els.filterPriceMax) {
@@ -454,6 +466,12 @@
       var samePrice = b.minPrice >= b.maxPrice;
       els.filterPriceMin.disabled = samePrice;
       els.filterPriceMax.disabled = samePrice;
+      [els.filterPriceFrom, els.filterPriceTo].forEach(function (inp) {
+        if (!inp) return;
+        inp.min = String(b.minPrice);
+        inp.max = String(b.maxPrice);
+        inp.disabled = samePrice;
+      });
     }
 
     if (!state.filters.yearTouched) {
@@ -1665,48 +1683,137 @@
         renderCars();
       });
 
-      function onYearRangeInput(changedEnd) {
-        if (!els.filterYearMin || !els.filterYearMax) return;
-        var minVal = Number(els.filterYearMin.value);
-        var maxVal = Number(els.filterYearMax.value);
-        if (changedEnd === "min" && minVal > maxVal) minVal = maxVal;
-        if (changedEnd === "max" && maxVal < minVal) maxVal = minVal;
-        state.filters.yearMin = minVal;
-        state.filters.yearMax = maxVal;
-        state.filters.yearTouched = true;
-        updateDualRangeUI();
-        renderCars();
+      if (els.lotFilters) {
+        els.lotFilters.addEventListener("submit", function (e) {
+          e.preventDefault();
+        });
       }
 
-      function onPriceRangeInput(changedEnd) {
-        if (!els.filterPriceMin || !els.filterPriceMax) return;
-        var minVal = Number(els.filterPriceMin.value);
-        var maxVal = Number(els.filterPriceMax.value);
-        if (changedEnd === "min" && minVal > maxVal) minVal = maxVal;
-        if (changedEnd === "max" && maxVal < minVal) maxVal = minVal;
-        state.filters.priceMin = minVal;
-        state.filters.priceMax = maxVal;
-        state.filters.priceTouched = true;
-        updateDualRangeUI();
-        renderCars();
+      function bindRangePair(cfg) {
+        function syncSlider(changedEnd) {
+          if (!cfg.sliderMin || !cfg.sliderMax) return;
+          var minVal = changedEnd === "min" ? Number(cfg.sliderMin.value) : cfg.getMin();
+          var maxVal = changedEnd === "max" ? Number(cfg.sliderMax.value) : cfg.getMax();
+          if (changedEnd === "min" && minVal > maxVal) minVal = maxVal;
+          if (changedEnd === "max" && maxVal < minVal) maxVal = minVal;
+          cfg.setMin(minVal);
+          cfg.setMax(maxVal);
+          cfg.markTouched();
+          updateDualRangeUI();
+          if (cfg.numFrom) cfg.numFrom.value = String(cfg.getMin());
+          if (cfg.numTo) cfg.numTo.value = String(cfg.getMax());
+          renderCars();
+        }
+
+        function applyManual(side, isCommit) {
+          var inputEl = side === "from" ? cfg.numFrom : cfg.numTo;
+          if (!inputEl) return;
+          var minBound = cfg.getMinBound();
+          var maxBound = cfg.getMaxBound();
+          var rawText = String(inputEl.value || "").trim();
+
+          if (!rawText) {
+            if (!isCommit) return;
+            if (side === "from") {
+              cfg.setMin(minBound);
+            } else {
+              cfg.setMax(maxBound);
+            }
+            cfg.markTouched();
+            inputEl.value = String(side === "from" ? cfg.getMin() : cfg.getMax());
+            updateDualRangeUI();
+            renderCars();
+            return;
+          }
+
+          var parsed = Math.round(Number(rawText));
+          if (!Number.isFinite(parsed)) return;
+
+          if (!isCommit) {
+            // Do not clamp partial typing (e.g., typing "20" on the way to "2015")
+            if (parsed < minBound || parsed > maxBound) return;
+            if (side === "from") {
+              cfg.setMin(parsed);
+              if (parsed > cfg.getMax()) cfg.setMax(parsed);
+            } else {
+              cfg.setMax(parsed);
+              if (parsed < cfg.getMin()) cfg.setMin(parsed);
+            }
+            cfg.markTouched();
+            updateDualRangeUI();
+            renderCars();
+            return;
+          }
+
+          var clamped = Math.max(minBound, Math.min(maxBound, parsed));
+          if (side === "from") {
+            cfg.setMin(clamped);
+            if (clamped > cfg.getMax()) cfg.setMax(clamped);
+          } else {
+            cfg.setMax(clamped);
+            if (clamped < cfg.getMin()) cfg.setMin(clamped);
+          }
+          cfg.markTouched();
+          if (cfg.numFrom) cfg.numFrom.value = String(cfg.getMin());
+          if (cfg.numTo) cfg.numTo.value = String(cfg.getMax());
+          updateDualRangeUI();
+          renderCars();
+        }
+
+        if (cfg.sliderMin) {
+          cfg.sliderMin.addEventListener("input", function () { syncSlider("min"); });
+          cfg.sliderMin.addEventListener("change", function () { syncSlider("min"); });
+        }
+        if (cfg.sliderMax) {
+          cfg.sliderMax.addEventListener("input", function () { syncSlider("max"); });
+          cfg.sliderMax.addEventListener("change", function () { syncSlider("max"); });
+        }
+
+        [
+          { el: cfg.numFrom, side: "from" },
+          { el: cfg.numTo, side: "to" }
+        ].forEach(function (pair) {
+          if (!pair.el) return;
+          pair.el.addEventListener("input", function () { applyManual(pair.side, false); });
+          pair.el.addEventListener("change", function () { applyManual(pair.side, true); });
+          pair.el.addEventListener("blur", function () { applyManual(pair.side, true); });
+          pair.el.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              applyManual(pair.side, true);
+              pair.el.blur();
+            }
+          });
+        });
       }
 
-      if (els.filterYearMin) {
-        els.filterYearMin.addEventListener("input", function () { onYearRangeInput("min"); });
-        els.filterYearMin.addEventListener("change", function () { onYearRangeInput("min"); });
-      }
-      if (els.filterYearMax) {
-        els.filterYearMax.addEventListener("input", function () { onYearRangeInput("max"); });
-        els.filterYearMax.addEventListener("change", function () { onYearRangeInput("max"); });
-      }
-      if (els.filterPriceMin) {
-        els.filterPriceMin.addEventListener("input", function () { onPriceRangeInput("min"); });
-        els.filterPriceMin.addEventListener("change", function () { onPriceRangeInput("min"); });
-      }
-      if (els.filterPriceMax) {
-        els.filterPriceMax.addEventListener("input", function () { onPriceRangeInput("max"); });
-        els.filterPriceMax.addEventListener("change", function () { onPriceRangeInput("max"); });
-      }
+      bindRangePair({
+        sliderMin: els.filterYearMin,
+        sliderMax: els.filterYearMax,
+        numFrom: els.filterYearFrom,
+        numTo: els.filterYearTo,
+        getMinBound: function () { return state.bounds.minYear; },
+        getMaxBound: function () { return state.bounds.maxYear; },
+        getMin: function () { return state.filters.yearMin; },
+        getMax: function () { return state.filters.yearMax; },
+        setMin: function (v) { state.filters.yearMin = v; },
+        setMax: function (v) { state.filters.yearMax = v; },
+        markTouched: function () { state.filters.yearTouched = true; }
+      });
+
+      bindRangePair({
+        sliderMin: els.filterPriceMin,
+        sliderMax: els.filterPriceMax,
+        numFrom: els.filterPriceFrom,
+        numTo: els.filterPriceTo,
+        getMinBound: function () { return state.bounds.minPrice; },
+        getMaxBound: function () { return state.bounds.maxPrice; },
+        getMin: function () { return state.filters.priceMin; },
+        getMax: function () { return state.filters.priceMax; },
+        setMin: function (v) { state.filters.priceMin = v; },
+        setMax: function (v) { state.filters.priceMax = v; },
+        markTouched: function () { state.filters.priceTouched = true; }
+      });
 
       els.filterSort.addEventListener("change", function (e) {
         state.filters.sort = e.target.value;
