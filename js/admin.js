@@ -1426,7 +1426,7 @@
           );
         })
         .catch(function (err) {
-          showToast("Помилка медіа: " + err.message);
+          handleActionError("Помилка медіа: ", err);
         })
         .then(function () {
           state.uploadingCount = Math.max(0, state.uploadingCount - files.length);
@@ -1768,7 +1768,21 @@
 
     var sess = store.getSession();
     var sb = store.getSupabaseConfig();
-    if (sess && ((sb.configured && sess.mode === "supabase") || (!sb.configured && sess.mode === "local"))) {
+    if (sess && sb.configured && sess.mode === "supabase") {
+      if (store.ensureValidSession) {
+        store.ensureValidSession().then(
+          function () {
+            showDashboard();
+          },
+          function (err) {
+            showLogin();
+            if (err && err.message) showToast(err.message);
+          }
+        );
+      } else {
+        showDashboard();
+      }
+    } else if (sess && !sb.configured && sess.mode === "local") {
       showDashboard();
     } else {
       showLogin();
