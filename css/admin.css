@@ -276,6 +276,60 @@ textarea {
   border-color: var(--brand-orange);
 }
 
+.password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field__input--password {
+  padding-right: 42px;
+}
+
+.field__input--password::-ms-reveal,
+.field__input--password::-ms-clear {
+  display: none;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #6b7280;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.password-toggle:hover,
+.password-toggle:focus-visible {
+  color: var(--text-main);
+  background-color: #f3f4f6;
+  outline: none;
+}
+
+.password-toggle.is-visible {
+  color: var(--brand-orange);
+}
+
+.password-toggle__icon--hide,
+.password-toggle.is-visible .password-toggle__icon--show {
+  display: none;
+}
+
+.password-toggle.is-visible .password-toggle__icon--hide {
+  display: block;
+}
+
 /* Searchable Brand / Model Comboboxes */
 .admin-combobox {
   position: relative;
