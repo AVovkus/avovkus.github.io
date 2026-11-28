@@ -282,13 +282,14 @@ a {
 
 .filter-bar {
   display: grid;
-  grid-template-columns: 0.9fr 0.85fr 1.15fr 1.25fr 0.95fr;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 12px;
   align-items: stretch;
 }
 
 .filter-slot {
   position: relative;
+  grid-column: span 3;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -301,6 +302,18 @@ a {
   cursor: pointer;
 }
 
+.filter-slot--year {
+  grid-column: span 4;
+}
+
+.filter-slot--price {
+  grid-column: span 5;
+}
+
+.filter-slot--sort {
+  grid-column: span 3;
+}
+
 .filter-slot:hover {
   background-color: #eceef1;
 }
@@ -311,6 +324,10 @@ a {
   background-color: #ffffff;
   border-color: #fb6720;
   box-shadow: 0 4px 14px rgba(251, 103, 32, 0.1);
+}
+
+.filter-slot.is-dropdown-open {
+  z-index: 70;
 }
 
 .filter-slot--range {
@@ -2198,7 +2215,17 @@ a {
   }
 
   .filter-bar {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filter-slot,
+  .filter-slot--year,
+  .filter-slot--price {
+    grid-column: span 1;
+  }
+
+  .filter-slot--sort {
+    grid-column: 1 / -1;
   }
 }
 
@@ -2286,6 +2313,13 @@ a {
   .filter-bar {
     grid-template-columns: 1fr;
     gap: 10px;
+  }
+
+  .filter-slot,
+  .filter-slot--year,
+  .filter-slot--price,
+  .filter-slot--sort {
+    grid-column: auto;
   }
 
   .filter-bar > *,
