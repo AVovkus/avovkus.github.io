@@ -4,10 +4,28 @@
   var store = window.LubeAvtoStore;
   var FUEL_TO_TYPE = {
     "Бензин": "petrol",
+    "Газ + Бензин": "petrol",
     "Дизель": "diesel",
     "Електро": "electric",
     "Гібрид": "hybrid"
   };
+
+  function resolveFuelOption(rawFuel) {
+    var raw = String(rawFuel || "").trim();
+    if (FUEL_TO_TYPE[raw]) return raw;
+    var f = raw.toLowerCase();
+    if (!f) return "Бензин";
+    if (f.indexOf("гібрид") !== -1 || f.indexOf("hybrid") !== -1 || f.indexOf("phev") !== -1) return "Гібрид";
+    if (f.indexOf("електр") !== -1 || f.indexOf("electric") !== -1) return "Електро";
+    if (f.indexOf("дизел") !== -1 || f.indexOf("diesel") !== -1) return "Дизель";
+    if (
+      f.indexOf("газ") !== -1 ||
+      /\b(lpg|cng|lng)\b|propane|methane|natural gas|liquefied petroleum|compressed natural|bi-?fuel/.test(f)
+    ) {
+      return "Газ + Бензин";
+    }
+    return "Бензин";
+  }
 
   var state = {
     config: null,
@@ -961,7 +979,7 @@
     }
     updateDiscountPreview();
 
-    if (imported.fuel && els.carFuel) els.carFuel.value = imported.fuel;
+    if (imported.fuel && els.carFuel) els.carFuel.value = resolveFuelOption(imported.fuel);
     if (imported.vehicleType && els.carVehicleType) els.carVehicleType.value = imported.vehicleType;
     if (imported.engineLabel && els.carEngineLabel) els.carEngineLabel.value = imported.engineLabel;
     if (imported.transmission && els.carTransmission) els.carTransmission.value = imported.transmission;
@@ -1087,7 +1105,7 @@
       els.carOldPrice.value =
         state.editingOriginalOldPriceUsd != null ? String(state.editingOriginalOldPriceUsd) : "";
     }
-    els.carFuel.value = car.fuel;
+    els.carFuel.value = resolveFuelOption(car.fuel);
     els.carStatus.value = car.status;
     els.carEngineLabel.value = car.engineLabel;
     els.carVehicleType.value = car.vehicleType || "passenger";
