@@ -26,6 +26,7 @@
     },
     lastCalculation: null,
     lastFocusedEl: null,
+    lightboxReturnFocusEl: null,
     modalGallery: [],
     modalGalleryIndex: 0
   };
@@ -114,7 +115,15 @@
     els.modalIframe = document.getElementById("modal-car-iframe");
     els.modalGalleryPrev = document.getElementById("modal-gallery-prev");
     els.modalGalleryNext = document.getElementById("modal-gallery-next");
+    els.modalPhotoExpand = document.getElementById("modal-photo-expand");
     els.modalGalleryThumbs = document.getElementById("modal-gallery-thumbs");
+    els.lightbox = document.getElementById("photo-lightbox");
+    els.lightboxStage = document.getElementById("lightbox-stage");
+    els.lightboxImg = document.getElementById("lightbox-img");
+    els.lightboxCounter = document.getElementById("lightbox-counter");
+    els.lightboxClose = document.getElementById("lightbox-close-btn");
+    els.lightboxPrev = document.getElementById("lightbox-prev");
+    els.lightboxNext = document.getElementById("lightbox-next");
     els.modalStatus = document.getElementById("modal-car-status");
     els.modalTitle = document.getElementById("modal-car-title");
     els.modalOldPrice = document.getElementById("modal-car-old-price");
@@ -1251,6 +1260,11 @@
       els.modalImg.hidden = false;
     }
 
+    var activeIsPhoto = !ytEmbed && !activeIsVideo;
+    if (els.modalPhotoExpand) {
+      els.modalPhotoExpand.hidden = !activeIsPhoto;
+    }
+
     var hasMultiple = images.length > 1;
     if (els.modalGalleryPrev) els.modalGalleryPrev.hidden = !hasMultiple;
     if (els.modalGalleryNext) els.modalGalleryNext.hidden = !hasMultiple;
@@ -1323,6 +1337,91 @@
     if (!state.modalGallery || state.modalGallery.length <= 1) return;
     state.modalGalleryIndex += delta;
     renderModalGallery();
+  }
+
+  function getModalPhotoIndices() {
+    var list = state.modalGallery || [];
+    var indices = [];
+    for (var i = 0; i < list.length; i++) {
+      var src = list[i];
+      if (!isVideoUrl(src) && !getYouTubeEmbedUrl(src)) {
+        indices.push(i);
+      }
+    }
+    return indices;
+  }
+
+  function renderPhotoLightbox() {
+    if (!els.lightbox || els.lightbox.hidden || !els.lightboxImg) return;
+    var photoIndices = getModalPhotoIndices();
+    if (photoIndices.length === 0) {
+      closePhotoLightbox();
+      return;
+    }
+    var pos = photoIndices.indexOf(state.modalGalleryIndex);
+    if (pos < 0) pos = 0;
+    var activeIdx = photoIndices[pos];
+    var src = state.modalGallery[activeIdx];
+    var carTitle = els.modalTitle ? String(els.modalTitle.textContent || "").trim() : "";
+
+    els.lightboxImg._fallbackApplied = false;
+    els.lightboxImg.onerror = function () {
+      if (els.lightboxImg._fallbackApplied) return;
+      els.lightboxImg._fallbackApplied = true;
+      els.lightboxImg.src = "assets/img/hero.jpg";
+    };
+    els.lightboxImg.src = src;
+    els.lightboxImg.alt = carTitle ? carTitle + " — фото " + (pos + 1) : "Фото авто " + (pos + 1);
+
+    if (els.lightboxCounter) {
+      els.lightboxCounter.textContent = (carTitle ? carTitle + " · " : "") + (pos + 1) + " / " + photoIndices.length;
+    }
+    var hasMultiple = photoIndices.length > 1;
+    if (els.lightboxPrev) els.lightboxPrev.hidden = !hasMultiple;
+    if (els.lightboxNext) els.lightboxNext.hidden = !hasMultiple;
+  }
+
+  function openPhotoLightbox() {
+    if (!els.lightbox || !els.modalImg || els.modalImg.hidden) return;
+    var photoIndices = getModalPhotoIndices();
+    if (photoIndices.length === 0) return;
+    if (photoIndices.indexOf(state.modalGalleryIndex) < 0) {
+      state.modalGalleryIndex = photoIndices[0];
+    }
+    state.lightboxReturnFocusEl = document.activeElement;
+    els.lightbox.hidden = false;
+    renderPhotoLightbox();
+    if (els.lightboxClose) els.lightboxClose.focus({ preventScroll: true });
+  }
+
+  function closePhotoLightbox() {
+    if (!els.lightbox || els.lightbox.hidden) return;
+    els.lightbox.hidden = true;
+    if (els.lightboxImg) {
+      els.lightboxImg.removeAttribute("src");
+    }
+    var target = state.lightboxReturnFocusEl;
+    state.lightboxReturnFocusEl = null;
+    if (els.modal && !els.modal.hidden) {
+      if (target && typeof target.focus === "function" && !target.hidden) {
+        target.focus({ preventScroll: true });
+      } else if (els.modalPhotoExpand && !els.modalPhotoExpand.hidden) {
+        els.modalPhotoExpand.focus({ preventScroll: true });
+      } else if (els.modalClose) {
+        els.modalClose.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function stepPhotoLightbox(delta) {
+    var photoIndices = getModalPhotoIndices();
+    if (photoIndices.length <= 1) return;
+    var pos = photoIndices.indexOf(state.modalGalleryIndex);
+    if (pos < 0) pos = 0;
+    var nextPos = (pos + delta + photoIndices.length) % photoIndices.length;
+    state.modalGalleryIndex = photoIndices[nextPos];
+    renderModalGallery();
+    renderPhotoLightbox();
   }
 
   function openCarModal(car) {
@@ -1405,6 +1504,7 @@
 
   function closeCarModal() {
     if (els.modal.hidden) return;
+    closePhotoLightbox();
     stopModalMedia();
     els.modal.hidden = true;
     document.documentElement.classList.remove("is-modal-open");
@@ -1880,6 +1980,15 @@
 
     if (els.modal) {
       if (els.modalClose) els.modalClose.addEventListener("click", closeCarModal);
+      if (els.modalImg) {
+        els.modalImg.addEventListener("click", openPhotoLightbox);
+      }
+      if (els.modalPhotoExpand) {
+        els.modalPhotoExpand.addEventListener("click", function (e) {
+          if (e && e.stopPropagation) e.stopPropagation();
+          openPhotoLightbox();
+        });
+      }
       if (els.modalGalleryPrev) {
         els.modalGalleryPrev.addEventListener("click", function () {
           stepModalGallery(-1);
@@ -1949,10 +2058,69 @@
       });
     }
 
+    if (els.lightbox) {
+      if (els.lightboxClose) els.lightboxClose.addEventListener("click", closePhotoLightbox);
+      if (els.lightboxPrev) {
+        els.lightboxPrev.addEventListener("click", function (e) {
+          if (e && e.stopPropagation) e.stopPropagation();
+          stepPhotoLightbox(-1);
+        });
+      }
+      if (els.lightboxNext) {
+        els.lightboxNext.addEventListener("click", function (e) {
+          if (e && e.stopPropagation) e.stopPropagation();
+          stepPhotoLightbox(1);
+        });
+      }
+      els.lightbox.addEventListener("click", function (e) {
+        if (e.target === els.lightbox || e.target === els.lightboxStage) {
+          closePhotoLightbox();
+        }
+      });
+      els.lightbox.addEventListener(
+        "wheel",
+        function (e) {
+          if (!els.lightbox.hidden) e.preventDefault();
+        },
+        { passive: false }
+      );
+      var lbTouchStartX = 0;
+      var lbTouchStartY = 0;
+      if (els.lightboxStage) {
+        els.lightboxStage.addEventListener(
+          "touchstart",
+          function (e) {
+            if (!e.touches || e.touches.length !== 1) return;
+            lbTouchStartX = e.touches[0].clientX;
+            lbTouchStartY = e.touches[0].clientY;
+          },
+          { passive: true }
+        );
+        els.lightboxStage.addEventListener("touchend", function (e) {
+          if (!e.changedTouches || e.changedTouches.length !== 1) return;
+          var dx = e.changedTouches[0].clientX - lbTouchStartX;
+          var dy = e.changedTouches[0].clientY - lbTouchStartY;
+          if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy)) {
+            stepPhotoLightbox(dx < 0 ? 1 : -1);
+          }
+        });
+      }
+    }
+
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
+        if (els.lightbox && !els.lightbox.hidden) {
+          closePhotoLightbox();
+          return;
+        }
         if (els.modal && !els.modal.hidden) closeCarModal();
         closeAllDropdowns(null);
+      } else if (els.lightbox && !els.lightbox.hidden) {
+        if (e.key === "ArrowLeft") {
+          stepPhotoLightbox(-1);
+        } else if (e.key === "ArrowRight") {
+          stepPhotoLightbox(1);
+        }
       } else if (els.modal && !els.modal.hidden) {
         if (e.key === "ArrowLeft") {
           stepModalGallery(-1);
