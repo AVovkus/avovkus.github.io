@@ -96,12 +96,24 @@ function cleanText(val: unknown): string {
 function mapFuelType(rawFuel: string): string {
   const f = rawFuel.toLowerCase();
   if (!f) return "Бензин";
-  if (f.includes("електр") || f.includes("electric")) return "Електро";
   if (f.includes("гібрид") || f.includes("гибрид") || f.includes("hybrid") || f.includes("phev")) {
     return "Гібрид";
   }
+  if (
+    (f.includes("бенз") || f.includes("gasoline") || f.includes("petrol")) &&
+    (f.includes("електр") || f.includes("electric"))
+  ) {
+    return "Гібрид";
+  }
+  if (f.includes("електр") || f.includes("electric")) return "Електро";
   if (f.includes("дизел") || f.includes("diesel")) return "Дизель";
-  if (f.includes("бенз") || f.includes("газ") || f.includes("gas")) return "Бензин";
+  if (
+    f.includes("газ") ||
+    /\b(lpg|cng|lng)\b|propane|methane|natural gas|liquefied petroleum|compressed natural|bi-?fuel/i.test(f)
+  ) {
+    return "Газ + Бензин";
+  }
+  if (f.includes("бенз") || f.includes("gasoline")) return "Бензин";
   return "Бензин";
 }
 
@@ -409,7 +421,7 @@ async function fetchFromVin(vin: string) {
     year: !Number.isNaN(yearNum) && yearNum > 1950 ? yearNum : null,
     mileageThousandKm: null,
     priceUsd: null,
-    fuel: mapFuelType(cleanText(row.FuelTypePrimary)),
+    fuel: mapFuelType([cleanText(row.FuelTypePrimary), cleanText(row.FuelTypeSecondary)].filter(Boolean).join(" ")),
     engineLabel,
     vehicleType: mapVehicleType(rawBody, cleanText(row.VehicleType)),
     transmission: mapTransmission(cleanText(row.TransmissionStyle)),

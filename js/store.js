@@ -13,6 +13,7 @@
 
   var FUEL_TO_TYPE = {
     "Бензин": "petrol",
+    "Газ + Бензин": "petrol",
     "Дизель": "diesel",
     "Електро": "electric",
     "Гібрид": "hybrid"
@@ -1298,11 +1299,25 @@
     });
   }
 
-  function mapVinFuel(rawFuel) {
-    var f = String(rawFuel || "").toLowerCase();
-    if (f.indexOf("electric") !== -1) return "Електро";
+  function mapVinFuel(rawFuel, secondaryFuel) {
+    var f = [rawFuel, secondaryFuel]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    if (!f) return "Бензин";
     if (f.indexOf("hybrid") !== -1 || f.indexOf("phev") !== -1) return "Гібрид";
-    if (f.indexOf("diesel") !== -1) return "Дизель";
+    if ((f.indexOf("gasoline") !== -1 || f.indexOf("petrol") !== -1 || f.indexOf("бенз") !== -1) &&
+        (f.indexOf("electric") !== -1 || f.indexOf("електр") !== -1)) {
+      return "Гібрид";
+    }
+    if (f.indexOf("electric") !== -1 || f.indexOf("електр") !== -1) return "Електро";
+    if (f.indexOf("diesel") !== -1 || f.indexOf("дизел") !== -1) return "Дизель";
+    if (
+      f.indexOf("газ") !== -1 ||
+      /\b(lpg|cng|lng)\b|propane|methane|natural gas|liquefied petroleum|compressed natural|bi-?fuel/.test(f)
+    ) {
+      return "Газ + Бензин";
+    }
     return "Бензин";
   }
 
@@ -1374,7 +1389,7 @@
           year: !isNaN(yearNum) && yearNum > 1950 ? yearNum : null,
           mileageThousandKm: null,
           priceUsd: null,
-          fuel: mapVinFuel(row.FuelTypePrimary),
+          fuel: mapVinFuel(row.FuelTypePrimary, row.FuelTypeSecondary),
           engineLabel: !isNaN(disp) && disp > 0 ? disp.toFixed(1) + "L" : "",
           vehicleType: body.vehicleType,
           transmission: mapVinTransmission(row.TransmissionStyle),
