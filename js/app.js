@@ -9,7 +9,9 @@
   var state = {
     filters: {
       brand: "all",
+      body: "all",
       fuel: "all",
+      status: "all",
       yearMin: 0,
       yearMax: 0,
       priceMin: 0,
@@ -86,7 +88,9 @@
 
     els.lotFilters = document.getElementById("lot-filters");
     els.filterBrand = document.getElementById("filter-brand");
+    els.filterBody = document.getElementById("filter-body");
     els.filterFuel = document.getElementById("filter-fuel");
+    els.filterStatus = document.getElementById("filter-status");
     els.filterYearSlot = document.getElementById("filter-year-slot");
     els.filterYearFrom = document.getElementById("filter-year-from");
     els.filterYearTo = document.getElementById("filter-year-to");
@@ -310,56 +314,112 @@
     selectEl.value = "all";
   }
 
+  var BODY_FALLBACK_BY_TYPE = {
+    passenger: "Легковий",
+    crossover: "Кросовер",
+    suv: "Позашляховик",
+    van: "Бус / Пікап",
+    moto: "Мотоцикл"
+  };
+
+  var CANONICAL_STATUSES = ["В наявності", "В дорозі", "Бронь", "Продано"];
+
+  function capitalizeLabel(text) {
+    var str = String(text || "").trim();
+    if (!str) return "";
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  }
+
+  function getCarBodyLabel(car) {
+    var body = String((car && car.bodyType) || "").trim();
+    if (!body && car && car.vehicleType) {
+      body = BODY_FALLBACK_BY_TYPE[car.vehicleType] || "";
+    }
+    return capitalizeLabel(body);
+  }
+
+  function getCarStatusLabel(car) {
+    return capitalizeLabel((car && car.status) || "");
+  }
+
+  function populateSelectFromMap(selectEl, labelMap, keys, prevValue) {
+    if (!selectEl) return "all";
+    keys.forEach(function (key) {
+      var opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = labelMap[key];
+      selectEl.appendChild(opt);
+    });
+    var next = labelMap[prevValue] ? prevValue : "all";
+    selectEl.value = next;
+    return next;
+  }
+
   function initFilterOptions() {
     if (!hasLotDom()) return;
     var prevBrand = String(els.filterBrand ? els.filterBrand.value || "all" : "all").toLowerCase();
+    var prevBody = String(els.filterBody ? els.filterBody.value || "all" : "all").toLowerCase();
     var prevFuel = String(els.filterFuel ? els.filterFuel.value || "all" : "all").toLowerCase();
+    var prevStatus = String(els.filterStatus ? els.filterStatus.value || "all" : "all").toLowerCase();
 
     resetSelectToAllOption(els.filterBrand);
+    resetSelectToAllOption(els.filterBody);
     resetSelectToAllOption(els.filterFuel);
+    resetSelectToAllOption(els.filterStatus);
 
     var brandMap = {};
+    var bodyMap = {};
     var fuelMap = {};
+    var statusMap = {};
+
+    CANONICAL_STATUSES.forEach(function (st) {
+      statusMap[st.toLowerCase()] = st;
+    });
 
     cars.forEach(function (car) {
       var rawBrand = String(car.brand || "").trim();
       var brandKey = rawBrand.toLowerCase();
       if (brandKey && !brandMap[brandKey]) brandMap[brandKey] = rawBrand;
 
-      var rawFuel = String(car.fuel || "").trim();
+      var bodyLabel = getCarBodyLabel(car);
+      var bodyKey = bodyLabel.toLowerCase();
+      if (bodyKey && !bodyMap[bodyKey]) bodyMap[bodyKey] = bodyLabel;
+
+      var rawFuel = capitalizeLabel(car.fuel);
       var fuelKey = rawFuel.toLowerCase();
       if (fuelKey && !fuelMap[fuelKey]) fuelMap[fuelKey] = rawFuel;
+
+      var statusLabel = getCarStatusLabel(car);
+      var statusKey = statusLabel.toLowerCase();
+      if (statusKey && !statusMap[statusKey]) statusMap[statusKey] = statusLabel;
     });
 
-    var brandKeys = Object.keys(brandMap).sort(function (a, b) {
-      return brandMap[a].localeCompare(brandMap[b], "uk");
-    });
-    var fuelKeys = Object.keys(fuelMap).sort(function (a, b) {
-      return fuelMap[a].localeCompare(fuelMap[b], "uk");
-    });
+    var sortUk = function (map) {
+      return Object.keys(map).sort(function (a, b) {
+        return map[a].localeCompare(map[b], "uk");
+      });
+    };
 
-    brandKeys.forEach(function (key) {
-      var opt = document.createElement("option");
-      opt.value = key;
-      opt.textContent = brandMap[key];
-      els.filterBrand.appendChild(opt);
+    var canonicalStatusKeys = CANONICAL_STATUSES.map(function (st) {
+      return st.toLowerCase();
     });
+    var extraStatusKeys = Object.keys(statusMap)
+      .filter(function (k) {
+        return canonicalStatusKeys.indexOf(k) === -1;
+      })
+      .sort(function (a, b) {
+        return statusMap[a].localeCompare(statusMap[b], "uk");
+      });
 
-    fuelKeys.forEach(function (key) {
-      var opt = document.createElement("option");
-      opt.value = key;
-      opt.textContent = fuelMap[key];
-      els.filterFuel.appendChild(opt);
-    });
-
-    if (els.filterBrand) {
-      els.filterBrand.value = brandMap[prevBrand] ? prevBrand : "all";
-      state.filters.brand = els.filterBrand.value;
-    }
-    if (els.filterFuel) {
-      els.filterFuel.value = fuelMap[prevFuel] ? prevFuel : "all";
-      state.filters.fuel = els.filterFuel.value;
-    }
+    state.filters.brand = populateSelectFromMap(els.filterBrand, brandMap, sortUk(brandMap), prevBrand);
+    state.filters.body = populateSelectFromMap(els.filterBody, bodyMap, sortUk(bodyMap), prevBody);
+    state.filters.fuel = populateSelectFromMap(els.filterFuel, fuelMap, sortUk(fuelMap), prevFuel);
+    state.filters.status = populateSelectFromMap(
+      els.filterStatus,
+      statusMap,
+      canonicalStatusKeys.concat(extraStatusKeys),
+      prevStatus
+    );
 
     syncFilterBounds();
   }
@@ -879,7 +939,9 @@
 
   function initCustomSelects() {
     enhanceCustomSelect(els.filterBrand, { isFilter: true });
+    enhanceCustomSelect(els.filterBody, { isFilter: true });
     enhanceCustomSelect(els.filterFuel, { isFilter: true });
+    enhanceCustomSelect(els.filterStatus, { isFilter: true });
     enhanceCustomSelect(els.filterSort, { isFilter: true });
 
     enhanceCustomSelect(els.calcArrivalPort);
@@ -915,10 +977,14 @@
   function getFilteredCars() {
     var f = state.filters;
     var brandFilter = String(f.brand || "all").trim().toLowerCase();
+    var bodyFilter = String(f.body || "all").trim().toLowerCase();
     var fuelFilter = String(f.fuel || "all").trim().toLowerCase();
+    var statusFilter = String(f.status || "all").trim().toLowerCase();
     var list = cars.filter(function (car) {
       if (brandFilter !== "all" && String(car.brand || "").trim().toLowerCase() !== brandFilter) return false;
+      if (bodyFilter !== "all" && getCarBodyLabel(car).toLowerCase() !== bodyFilter) return false;
       if (fuelFilter !== "all" && String(car.fuel || "").trim().toLowerCase() !== fuelFilter) return false;
+      if (statusFilter !== "all" && getCarStatusLabel(car).toLowerCase() !== statusFilter) return false;
       if (f.yearMin > 0 && car.year < f.yearMin) return false;
       if (f.yearMax > 0 && car.year > f.yearMax) return false;
       if (f.priceMin > 0 && car.priceUsd < f.priceMin) return false;
@@ -1146,7 +1212,9 @@
 
     var controls = [
       { slot: els.filterBrand ? els.filterBrand.closest(".filter-slot") : null, active: f.brand !== "all" },
+      { slot: els.filterBody ? els.filterBody.closest(".filter-slot") : null, active: f.body !== "all" },
       { slot: els.filterFuel ? els.filterFuel.closest(".filter-slot") : null, active: f.fuel !== "all" },
+      { slot: els.filterStatus ? els.filterStatus.closest(".filter-slot") : null, active: f.status !== "all" },
       { slot: els.filterYearSlot, active: yearActive },
       { slot: els.filterPriceSlot, active: priceActive },
       { slot: els.filterSort ? els.filterSort.closest(".filter-slot") : null, active: f.sort !== "default" }
@@ -1188,7 +1256,9 @@
     if (!hasLotDom()) return;
     state.filters = {
       brand: "all",
+      body: "all",
       fuel: "all",
+      status: "all",
       yearMin: state.bounds.minYear,
       yearMax: state.bounds.maxYear,
       priceMin: state.bounds.minPrice,
@@ -1198,7 +1268,9 @@
       sort: "default"
     };
     if (els.filterBrand) els.filterBrand.value = "all";
+    if (els.filterBody) els.filterBody.value = "all";
     if (els.filterFuel) els.filterFuel.value = "all";
+    if (els.filterStatus) els.filterStatus.value = "all";
     if (els.filterSort) els.filterSort.value = "default";
     updateDualRangeUI();
     syncAllCustomSelects();
@@ -1778,10 +1850,22 @@
         state.filters.brand = e.target.value;
         renderCars();
       });
+      if (els.filterBody) {
+        els.filterBody.addEventListener("change", function (e) {
+          state.filters.body = e.target.value;
+          renderCars();
+        });
+      }
       els.filterFuel.addEventListener("change", function (e) {
         state.filters.fuel = e.target.value;
         renderCars();
       });
+      if (els.filterStatus) {
+        els.filterStatus.addEventListener("change", function (e) {
+          state.filters.status = e.target.value;
+          renderCars();
+        });
+      }
 
       if (els.lotFilters) {
         els.lotFilters.addEventListener("submit", function (e) {
