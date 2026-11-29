@@ -57,7 +57,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700;1,800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/styles.css?v=20261128i" />
+  <link rel="stylesheet" href="css/styles.css?v=20261129a" />
 </head>
 <body id="top" data-page="lot">
   <!-- Шапка сайту -->
@@ -510,11 +510,46 @@
   <div class="lightbox" id="photo-lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightbox-counter">
     <div class="lightbox__topbar">
       <span class="lightbox__counter" id="lightbox-counter" aria-live="polite">1 / 1</span>
-      <button type="button" class="lightbox__close" id="lightbox-close-btn" aria-label="Закрити перегляд фото">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
-        </svg>
-      </button>
+      <div class="lightbox__controls">
+        <div class="lightbox__zoom-group" role="group" aria-label="Масштабування фото">
+          <button
+            type="button"
+            class="lightbox__tool-btn"
+            id="lightbox-zoom-out"
+            aria-label="Зменшити фото"
+            title="Зменшити (-)"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2.1" />
+              <path d="M8 11H14M16.5 16.5L21 21" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="lightbox__zoom-reset"
+            id="lightbox-zoom-reset"
+            aria-label="Скинути масштаб до 100%"
+            title="Скинути масштаб (0)"
+          >100%</button>
+          <button
+            type="button"
+            class="lightbox__tool-btn"
+            id="lightbox-zoom-in"
+            aria-label="Збільшити фото"
+            title="Збільшити (+)"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2.1" />
+              <path d="M11 8V14M8 11H14M16.5 16.5L21 21" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+        <button type="button" class="lightbox__close" id="lightbox-close-btn" aria-label="Закрити перегляд фото">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
     </div>
 
     <div class="lightbox__stage" id="lightbox-stage">
@@ -530,7 +565,7 @@
         </svg>
       </button>
 
-      <img id="lightbox-img" src="" alt="" class="lightbox__img" />
+      <img id="lightbox-img" src="" alt="" class="lightbox__img" draggable="false" />
 
       <button
         type="button"
@@ -551,6 +586,6 @@
 
   <script defer src="js/data.js?v=20261124"></script>
   <script defer src="js/store.js?v=20261128j"></script>
-  <script defer src="js/app.js?v=20261128i"></script>
+  <script defer src="js/app.js?v=20261129a"></script>
 </body>
 </html>
