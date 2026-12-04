@@ -11,6 +11,8 @@ window.LUBE_AVTO_CONFIG = {
 
   phoneDisplay: "+38 (067) 700 2300",
   phoneHref: "tel:+380677002300",
+  phone2Display: "+38 (063) 700 2300",
+  phone2Href: "tel:+380637002300",
   telegramUsername: "lube_most",
   telegramUrl: "https://t.me/+380677002300",
 

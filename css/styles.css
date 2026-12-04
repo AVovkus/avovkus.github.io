@@ -156,10 +156,63 @@ a {
 }
 
 .header-actions {
+  position: relative;
   display: flex;
   align-items: center;
   gap: clamp(8px, 0.8vw, 14px);
   flex-shrink: 0;
+}
+
+.header-phone-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 140;
+  min-width: 242px;
+  max-width: calc(100vw - 24px);
+  padding: 12px;
+  border-radius: 14px;
+  background-color: #262626;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.header-phone-popover[hidden] {
+  display: none;
+}
+
+.header-phone-popover__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.65);
+  padding: 0 4px 2px;
+}
+
+.header-phone-popover__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, transform 0.14s ease;
+}
+
+.header-phone-popover__item:hover,
+.header-phone-popover__item:focus-visible {
+  background-color: var(--accent-green);
+  color: #ffffff;
 }
 
 .icon-btn {
@@ -238,13 +291,13 @@ a {
 }
 
 .mobile-menu__contacts {
-  display: flex;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 8px;
   padding-top: 6px;
 }
 
 .mobile-contact-pill {
-  flex: 1;
   text-align: center;
   text-decoration: none;
   font-size: 14px;
@@ -255,7 +308,14 @@ a {
   border-radius: 8px;
 }
 
+.mobile-contact-pill[hidden],
+.footer-phone[hidden],
+.btn[hidden] {
+  display: none !important;
+}
+
 .mobile-contact-pill--tg {
+  grid-column: 1 / -1;
   background-color: var(--accent-telegram);
 }
 
@@ -1605,7 +1665,11 @@ a {
 .footer-contacts {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+
+.footer-tg {
+  margin-top: 2px;
 }
 
 .footer-phone {
@@ -2030,6 +2094,12 @@ a {
 .modal-actions {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.modal-phone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
   gap: 10px;
 }
 

@@ -229,6 +229,11 @@
         next[key] = patch[key].trim();
       }
     });
+    ["phone2Display", "phone2Href"].forEach(function (key) {
+      if (typeof patch[key] === "string") {
+        next[key] = patch[key].trim();
+      }
+    });
     if (patch.rates && typeof patch.rates === "object") {
       next.rates = next.rates || {};
       if (Number(patch.rates.usdToUah) > 0) next.rates.usdToUah = Number(patch.rates.usdToUah);

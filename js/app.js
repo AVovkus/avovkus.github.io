@@ -78,8 +78,10 @@
     els.headerPhone = document.getElementById("header-phone-link");
     els.headerTg = document.getElementById("header-telegram-link");
     els.mobilePhone = document.getElementById("mobile-phone-link");
+    els.mobilePhone2 = document.getElementById("mobile-phone2-link");
     els.mobileTg = document.getElementById("mobile-telegram-link");
     els.footerPhone = document.getElementById("footer-phone-link");
+    els.footerPhone2 = document.getElementById("footer-phone2-link");
     els.footerTg = document.getElementById("footer-tg-link");
     els.footerCity = document.getElementById("footer-city");
     els.footerHours = document.getElementById("footer-hours");
@@ -143,6 +145,7 @@
     els.modalSpecs = document.getElementById("modal-car-specs");
     els.modalDesc = document.getElementById("modal-car-desc");
     els.modalPhone = document.getElementById("modal-phone-btn");
+    els.modalPhone2 = document.getElementById("modal-phone2-btn");
     els.modalTg = document.getElementById("modal-tg-btn");
 
     // 3-column Lube Avto calculator elements
@@ -217,6 +220,7 @@
     els.aboutAddressNote = document.getElementById("about-address-note");
     els.aboutHours = document.getElementById("about-work-hours");
     els.aboutPhone = document.getElementById("about-phone-link");
+    els.aboutPhone2 = document.getElementById("about-phone2-link");
     els.aboutServicesPhone = document.getElementById("about-services-phone-btn");
     els.lotHeroPhone = document.getElementById("lot-hero-phone-btn");
     els.lotCtaPhone = document.getElementById("lot-cta-phone-btn");
@@ -254,19 +258,125 @@
     if (els.aboutLiveCars) els.aboutLiveCars.textContent = String(cars.length);
   }
 
+  function deriveTelHref(rawHref, rawDisplay) {
+    var trimmedHref = String(rawHref || "").trim();
+    if (trimmedHref) {
+      return sanitizeHref(
+        trimmedHref.indexOf("tel:") === 0 ? trimmedHref : "tel:" + trimmedHref.replace(/[^\d+]/g, ""),
+        ["tel"],
+        ""
+      );
+    }
+    var digits = String(rawDisplay || "").replace(/[^\d+]/g, "");
+    if (!digits) return "";
+    if (digits.indexOf("0") === 0 && digits.length === 10) digits = "+38" + digits;
+    else if (digits.indexOf("380") === 0) digits = "+" + digits;
+    return sanitizeHref("tel:" + digits, ["tel"], "");
+  }
+
+  function closeHeaderPhonePopover() {
+    if (!els.headerPhonePopover || els.headerPhonePopover.hidden) return;
+    els.headerPhonePopover.hidden = true;
+    if (els.headerPhone) els.headerPhone.setAttribute("aria-expanded", "false");
+  }
+
+  function ensureHeaderPhonePopover() {
+    if (els.headerPhonePopover || !els.headerPhone || !els.headerPhone.parentNode) return;
+    var parent = els.headerPhone.parentNode;
+    var pop = document.createElement("div");
+    pop.className = "header-phone-popover";
+    pop.id = "header-phone-popover";
+    pop.hidden = true;
+    pop.setAttribute("role", "menu");
+    pop.setAttribute("aria-label", "Вибір номера телефону");
+
+    var label = document.createElement("div");
+    label.className = "header-phone-popover__label";
+    label.textContent = "Оберіть номер";
+    pop.appendChild(label);
+
+    var opt1 = document.createElement("a");
+    opt1.className = "header-phone-popover__item";
+    opt1.id = "header-phone-opt-1";
+    opt1.setAttribute("role", "menuitem");
+    opt1.addEventListener("click", closeHeaderPhonePopover);
+    pop.appendChild(opt1);
+
+    var opt2 = document.createElement("a");
+    opt2.className = "header-phone-popover__item";
+    opt2.id = "header-phone-opt-2";
+    opt2.setAttribute("role", "menuitem");
+    opt2.addEventListener("click", closeHeaderPhonePopover);
+    pop.appendChild(opt2);
+
+    parent.appendChild(pop);
+    els.headerPhonePopover = pop;
+    els.headerPhoneOpt1 = opt1;
+    els.headerPhoneOpt2 = opt2;
+
+    els.headerPhone.addEventListener("click", function (e) {
+      if (!els.headerPhoneOpt2 || els.headerPhoneOpt2.hidden) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var willOpen = els.headerPhonePopover.hidden;
+      closeAllDropdowns(els.headerPhonePopover);
+      els.headerPhonePopover.hidden = !willOpen;
+      els.headerPhone.setAttribute("aria-expanded", String(willOpen));
+    });
+  }
+
   function hydrateContacts() {
     var phoneHref = sanitizeHref(config.phoneHref, ["tel"], "tel:+380677002300");
     var phoneDisplay = config.phoneDisplay || "+38 (067) 700 2300";
+    var phone2Display = config.phone2Display != null ? String(config.phone2Display).trim() : "+38 (063) 700 2300";
+    var phone2Href = phone2Display ? deriveTelHref(config.phone2Href, phone2Display) : "";
+    var hasSecondPhone = Boolean(phone2Display && phone2Href);
     var tgUrl = sanitizeHref(config.telegramUrl, ["https", "http"], "https://t.me/+380677002300");
 
-    [els.headerPhone, els.mobilePhone, els.modalPhone, els.aboutServicesPhone, els.lotHeroPhone, els.lotCtaPhone].forEach(function (el) {
+    ensureHeaderPhonePopover();
+
+    [els.headerPhone, els.aboutServicesPhone, els.lotHeroPhone, els.lotCtaPhone].forEach(function (el) {
       if (el) el.href = phoneHref;
     });
 
-    [els.footerPhone, els.aboutPhone].forEach(function (el) {
+    if (els.headerPhone) {
+      if (hasSecondPhone) {
+        els.headerPhone.setAttribute("aria-haspopup", "menu");
+        if (!els.headerPhone.hasAttribute("aria-expanded")) {
+          els.headerPhone.setAttribute("aria-expanded", "false");
+        }
+      } else {
+        els.headerPhone.removeAttribute("aria-haspopup");
+        els.headerPhone.removeAttribute("aria-expanded");
+        closeHeaderPhonePopover();
+      }
+    }
+
+    if (els.headerPhoneOpt1) {
+      els.headerPhoneOpt1.href = phoneHref;
+      els.headerPhoneOpt1.textContent = phoneDisplay;
+    }
+    if (els.headerPhoneOpt2) {
+      els.headerPhoneOpt2.hidden = !hasSecondPhone;
+      if (hasSecondPhone) {
+        els.headerPhoneOpt2.href = phone2Href;
+        els.headerPhoneOpt2.textContent = phone2Display;
+      }
+    }
+
+    [els.mobilePhone, els.modalPhone, els.footerPhone, els.aboutPhone].forEach(function (el) {
       if (!el) return;
       el.href = phoneHref;
       el.textContent = phoneDisplay;
+    });
+
+    [els.mobilePhone2, els.modalPhone2, els.footerPhone2, els.aboutPhone2].forEach(function (el) {
+      if (!el) return;
+      el.hidden = !hasSecondPhone;
+      if (hasSecondPhone) {
+        el.href = phone2Href;
+        el.textContent = phone2Display;
+      }
     });
 
     [els.headerTg, els.mobileTg, els.footerTg, els.sendCalcTgBtn, els.aboutTg].forEach(function (el) {
@@ -703,6 +813,9 @@
   }
 
   function closeAllDropdowns(exceptPopover) {
+    if (els.headerPhonePopover && els.headerPhonePopover !== exceptPopover) {
+      closeHeaderPhonePopover();
+    }
     if (els.locationPopover && els.locationPopover !== exceptPopover) {
       els.locationPopover.hidden = true;
       if (els.locationTrigger) els.locationTrigger.setAttribute("aria-expanded", "false");
@@ -2149,17 +2262,23 @@
       if (els.copyEstimateBtn) els.copyEstimateBtn.addEventListener("click", copyEstimate);
     }
 
-    if (hasCalcDom() || hasLotDom()) {
-      document.addEventListener("click", function (e) {
+    document.addEventListener("click", function (e) {
+      var insideHeaderPhone =
+        (els.headerPhonePopover && els.headerPhonePopover.contains(e.target)) ||
+        (els.headerPhone && els.headerPhone.contains(e.target));
+      if (!insideHeaderPhone) {
+        closeHeaderPhonePopover();
+      }
+      if (hasCalcDom() || hasLotDom()) {
         var insideLocation = els.locationCombobox && els.locationCombobox.contains(e.target);
         var insideCustomSelect = customSelects.some(function (cs) {
           return cs.container && cs.container.contains(e.target);
         });
         if (!insideLocation && !insideCustomSelect) {
-          closeAllDropdowns(null);
+          closeAllDropdowns(els.headerPhonePopover);
         }
-      });
-    }
+      }
+    });
 
     if (els.modal) {
       if (els.modalClose) els.modalClose.addEventListener("click", closeCarModal);
@@ -2540,6 +2659,7 @@
 
     if (els.burgerBtn && els.mobileMenu) {
       els.burgerBtn.addEventListener("click", function () {
+        closeHeaderPhonePopover();
         var expanded = els.burgerBtn.getAttribute("aria-expanded") === "true";
         els.burgerBtn.setAttribute("aria-expanded", String(!expanded));
         els.mobileMenu.hidden = expanded;
