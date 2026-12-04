@@ -128,6 +128,8 @@
     els.settingsForm = document.getElementById("settings-form");
     els.setPhoneDisplay = document.getElementById("set-phone-display");
     els.setPhoneHref = document.getElementById("set-phone-href");
+    els.setPhone2Display = document.getElementById("set-phone2-display");
+    els.setPhone2Href = document.getElementById("set-phone2-href");
     els.setTelegramUrl = document.getElementById("set-telegram-url");
     els.setWorkHours = document.getElementById("set-work-hours");
     els.setCity = document.getElementById("set-city");
@@ -625,6 +627,8 @@
       workHours: cfg.workHours || "",
       phoneDisplay: cfg.phoneDisplay || "",
       phoneHref: cfg.phoneHref || "",
+      phone2Display: cfg.phone2Display != null ? cfg.phone2Display : "",
+      phone2Href: cfg.phone2Href != null ? cfg.phone2Href : "",
       telegramUsername: cfg.telegramUsername || "",
       telegramUrl: cfg.telegramUrl || "",
       rates: {
@@ -1364,6 +1368,8 @@
     var cfg = state.config || {};
     els.setPhoneDisplay.value = cfg.phoneDisplay || "";
     els.setPhoneHref.value = cfg.phoneHref || "";
+    if (els.setPhone2Display) els.setPhone2Display.value = cfg.phone2Display || "";
+    if (els.setPhone2Href) els.setPhone2Href.value = cfg.phone2Href || "";
     els.setTelegramUrl.value = cfg.telegramUrl || "";
     els.setWorkHours.value = cfg.workHours || "";
     els.setCity.value = cfg.city || "";
@@ -1720,9 +1726,27 @@
         Math.abs(nextUsd - Number(prevCfg.rates.usdToUah)) > 0.0001 ||
         Math.abs(nextEur - Number(prevCfg.rates.eurToUsd)) > 0.000001;
 
+      var rawPhone2Display = els.setPhone2Display ? els.setPhone2Display.value.trim() : "";
+      var rawPhone2Href = els.setPhone2Href ? els.setPhone2Href.value.trim() : "";
+      if (!rawPhone2Display) {
+        rawPhone2Href = "";
+      } else if (!rawPhone2Href) {
+        var digits2 = rawPhone2Display.replace(/[^\d+]/g, "");
+        if (digits2.indexOf("0") === 0 && digits2.length === 10) {
+          digits2 = "+38" + digits2;
+        } else if (digits2.indexOf("380") === 0) {
+          digits2 = "+" + digits2;
+        }
+        rawPhone2Href = digits2 ? "tel:" + digits2 : "";
+      } else if (rawPhone2Href.indexOf("tel:") !== 0) {
+        rawPhone2Href = "tel:" + rawPhone2Href.replace(/[^\d+]/g, "");
+      }
+
       var patch = buildSettingsPayload(prevCfg, {
         phoneDisplay: els.setPhoneDisplay.value.trim(),
         phoneHref: els.setPhoneHref.value.trim(),
+        phone2Display: rawPhone2Display,
+        phone2Href: rawPhone2Href,
         telegramUrl: els.setTelegramUrl.value.trim(),
         workHours: els.setWorkHours.value.trim(),
         city: els.setCity.value.trim(),
