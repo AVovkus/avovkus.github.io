@@ -1544,6 +1544,50 @@
     });
   }
 
+  function loadCarViewCounts() {
+    var sb = getSupabaseConfig();
+    if (!sb.configured) {
+      return Promise.resolve({ supported: false, counts: {}, needsSqlUpdate: false });
+    }
+    return supabaseFetch("/rest/v1/rpc/admin_get_car_view_counts", {
+      method: "POST",
+      useAuth: true,
+      body: "{}"
+    })
+      .then(function (data) {
+        return {
+          supported: true,
+          counts: data && typeof data === "object" ? data : {},
+          needsSqlUpdate: false
+        };
+      })
+      .catch(function (err) {
+        if (err && err.code === "AUTH_EXPIRED") throw err;
+        if (isMissingAnalyticsRpcError(err)) {
+          return loadSiteAnalytics(3650)
+            .then(function (analyticsData) {
+              var map = {};
+              var list = analyticsData && Array.isArray(analyticsData.topCars) ? analyticsData.topCars : [];
+              list.forEach(function (item) {
+                if (item && item.carId) {
+                  map[item.carId] = {
+                    views: Number(item.views) || 0,
+                    visitors: Number(item.visitors) || 0,
+                    contacts: 0
+                  };
+                }
+              });
+              return { supported: true, counts: map, needsSqlUpdate: true };
+            })
+            .catch(function (innerErr) {
+              if (innerErr && innerErr.code === "AUTH_EXPIRED") throw innerErr;
+              return { supported: false, counts: {}, needsSqlUpdate: false };
+            });
+        }
+        return { supported: false, counts: {}, needsSqlUpdate: false };
+      });
+  }
+
   function resetSiteAnalytics() {
     var sb = getSupabaseConfig();
     if (!sb.configured) {
@@ -1585,6 +1629,7 @@
     setAnalyticsSelfIgnored: setAnalyticsSelfIgnored,
     trackSiteEvent: trackSiteEvent,
     loadSiteAnalytics: loadSiteAnalytics,
+    loadCarViewCounts: loadCarViewCounts,
     resetSiteAnalytics: resetSiteAnalytics,
     uploadMedia: uploadMedia,
     uploadPhoto: uploadMedia,

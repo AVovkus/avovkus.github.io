@@ -58,7 +58,10 @@
     analyticsDays: 30,
     analyticsLoading: false,
     analyticsLoaded: false,
-    analyticsData: null
+    analyticsData: null,
+    carViewsMap: {},
+    carViewsSupported: false,
+    carViewsLoaded: false
   };
 
   var els = {};
@@ -116,6 +119,8 @@
     els.analyticsPagesList = document.getElementById("analytics-pages-list");
     els.analyticsDevicesList = document.getElementById("analytics-devices-list");
     els.analyticsSourcesList = document.getElementById("analytics-sources-list");
+    els.adminViewsSqlBanner = document.getElementById("admin-views-sql-banner");
+    els.adminCopyViewsSqlBtn = document.getElementById("admin-copy-views-sql-btn");
 
     els.carForm = document.getElementById("car-form");
     els.carFormTitle = document.getElementById("car-form-title");
@@ -1882,6 +1887,57 @@
 
       body.appendChild(title);
       body.appendChild(meta);
+
+      if (state.carViewsSupported) {
+        var carStat = (state.carViewsMap && state.carViewsMap[car.id]) || null;
+        var viewsNum = carStat ? Number(carStat.views) || 0 : 0;
+        var visitorsNum = carStat ? Number(carStat.visitors) || 0 : 0;
+        var contactsNum = carStat ? Number(carStat.contacts) || 0 : 0;
+
+        var statsRow = document.createElement("div");
+        statsRow.className = "admin-car-item__stats";
+
+        var viewsBadge = document.createElement("span");
+        viewsBadge.className = "admin-car-item__stat" + (viewsNum > 0 ? " has-views" : "");
+
+        var eyeSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        eyeSvg.setAttribute("width", "13");
+        eyeSvg.setAttribute("height", "13");
+        eyeSvg.setAttribute("viewBox", "0 0 24 24");
+        eyeSvg.setAttribute("fill", "none");
+        eyeSvg.setAttribute("stroke", "currentColor");
+        eyeSvg.setAttribute("stroke-width", "2.2");
+        eyeSvg.setAttribute("stroke-linecap", "round");
+        eyeSvg.setAttribute("stroke-linejoin", "round");
+        eyeSvg.setAttribute("aria-hidden", "true");
+        var eyePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        eyePath.setAttribute("d", "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z");
+        var eyeCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        eyeCircle.setAttribute("cx", "12");
+        eyeCircle.setAttribute("cy", "12");
+        eyeCircle.setAttribute("r", "3");
+        eyeSvg.appendChild(eyePath);
+        eyeSvg.appendChild(eyeCircle);
+        viewsBadge.appendChild(eyeSvg);
+
+        var viewsText = document.createElement("span");
+        viewsText.textContent =
+          "Переглядів: " +
+          formatStatNumber(viewsNum) +
+          (visitorsNum > 0 ? " (" + formatStatNumber(visitorsNum) + " люд.)" : "");
+        viewsBadge.appendChild(viewsText);
+        statsRow.appendChild(viewsBadge);
+
+        if (contactsNum > 0) {
+          var contactsBadge = document.createElement("span");
+          contactsBadge.className = "admin-car-item__stat admin-car-item__stat--contacts";
+          contactsBadge.textContent = "Звернень: " + formatStatNumber(contactsNum);
+          statsRow.appendChild(contactsBadge);
+        }
+
+        body.appendChild(statsRow);
+      }
+
       body.appendChild(price);
       item.appendChild(body);
 
@@ -1980,6 +2036,26 @@
     setPasswordVisibility(els.setLocalPassword, false);
   }
 
+  function refreshCarViewCounts() {
+    if (!store.loadCarViewCounts) return Promise.resolve();
+    return store
+      .loadCarViewCounts()
+      .then(function (res) {
+        state.carViewsSupported = Boolean(res && res.supported);
+        state.carViewsMap = (res && res.counts) || {};
+        state.carViewsLoaded = true;
+        if (els.adminViewsSqlBanner) {
+          els.adminViewsSqlBanner.hidden = !(res && res.needsSqlUpdate);
+        }
+        renderCarsList();
+      })
+      .catch(function (err) {
+        if (err && err.code === "AUTH_EXPIRED") {
+          handleActionError("", err);
+        }
+      });
+  }
+
   function refreshState() {
     return store.loadPublicState().then(function (data) {
       state.config = data.config;
@@ -1988,6 +2064,7 @@
       syncAllAdminFilterSelects();
       renderCarsList();
       populateSettingsForm();
+      refreshCarViewCounts();
       adminCombos.forEach(function (combo) {
         if (combo.isOpen()) combo.render();
       });
@@ -2497,6 +2574,8 @@
         store
           .resetSiteAnalytics()
           .then(function () {
+            state.carViewsMap = {};
+            renderCarsList();
             showToast("Статистику очищено");
             return fetchSiteAnalytics(false);
           })
@@ -2509,34 +2588,40 @@
       });
     }
 
+    function copyAnalyticsSqlToClipboard() {
+      fetch("supabase-analytics.sql")
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.text();
+        })
+        .then(function (sqlText) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(sqlText);
+          }
+          var ta = document.createElement("textarea");
+          ta.value = sqlText;
+          ta.setAttribute("readonly", "readonly");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        })
+        .then(function () {
+          showToast("SQL-скрипт скопійовано — вставте його в Supabase SQL Editor і натисніть Run");
+        })
+        .catch(function () {
+          showToast("Не вдалося скопіювати автоматично — відкрийте файл supabase-analytics.sql");
+        });
+    }
+
     if (els.analyticsCopySqlBtn) {
-      els.analyticsCopySqlBtn.addEventListener("click", function () {
-        fetch("supabase-analytics.sql")
-          .then(function (res) {
-            if (!res.ok) throw new Error("HTTP " + res.status);
-            return res.text();
-          })
-          .then(function (sqlText) {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              return navigator.clipboard.writeText(sqlText);
-            }
-            var ta = document.createElement("textarea");
-            ta.value = sqlText;
-            ta.setAttribute("readonly", "readonly");
-            ta.style.position = "fixed";
-            ta.style.opacity = "0";
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand("copy");
-            document.body.removeChild(ta);
-          })
-          .then(function () {
-            showToast("SQL-скрипт скопійовано — вставте його в Supabase SQL Editor і натисніть Run");
-          })
-          .catch(function () {
-            showToast("Не вдалося скопіювати автоматично — відкрийте файл supabase-analytics.sql");
-          });
-      });
+      els.analyticsCopySqlBtn.addEventListener("click", copyAnalyticsSqlToClipboard);
+    }
+
+    if (els.adminCopyViewsSqlBtn) {
+      els.adminCopyViewsSqlBtn.addEventListener("click", copyAnalyticsSqlToClipboard);
     }
 
     els.carPhotosInput.addEventListener("change", function (e) {

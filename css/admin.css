@@ -1961,3 +1961,49 @@ textarea {
     text-align: center;
   }
 }
+
+.admin-views-sql-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: #fff7ed;
+  border: 1px solid #fed7aa;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #9a3412;
+}
+
+.admin-car-item__stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.admin-car-item__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  background-color: #f3f4f6;
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+
+.admin-car-item__stat.has-views {
+  color: #c2410c;
+  background-color: #fff7ed;
+}
+
+.admin-car-item__stat--contacts {
+  color: #166534;
+  background-color: #f0fdf4;
+}
