@@ -17,7 +17,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/admin.css?v=20261219c" />
+  <link rel="stylesheet" href="css/admin.css?v=20261219d" />
 </head>
 <body>
   <header class="admin-header">
@@ -515,6 +515,13 @@
                 </div>
               </div>
 
+              <div class="admin-views-sql-banner" id="admin-views-sql-banner" hidden>
+                <span>Щоб показувати перегляди по всіх авто (а не лише топ-10), оновіть SQL у Supabase SQL Editor.</span>
+                <button type="button" class="btn btn--outline btn--sm" id="admin-copy-views-sql-btn">
+                  Скопіювати SQL
+                </button>
+              </div>
+
               <div class="admin-cars-list" id="admin-cars-list"></div>
             </div>
           </div>
@@ -785,7 +792,7 @@
 
   <script defer src="js/data.js?v=20261204a"></script>
   <script defer src="js/vehicles.js?v=20261128"></script>
-  <script defer src="js/store.js?v=20261219c"></script>
-  <script defer src="js/admin.js?v=20261219c"></script>
+  <script defer src="js/store.js?v=20261219d"></script>
+  <script defer src="js/admin.js?v=20261219d"></script>
 </body>
 </html>

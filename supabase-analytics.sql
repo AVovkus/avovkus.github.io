@@ -379,6 +379,44 @@ begin
 end;
 $$;
 
+create or replace function public.admin_get_car_view_counts()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  if not private.is_lube_admin() then
+    raise exception 'Access denied' using errcode = '42501';
+  end if;
+
+  select coalesce(jsonb_object_agg(
+    sub.car_id,
+    jsonb_build_object(
+      'views', sub.views,
+      'visitors', sub.visitors,
+      'contacts', sub.contacts
+    )
+  ), '{}'::jsonb)
+  into v_result
+  from (
+    select
+      car_id,
+      count(*) filter (where event_type = 'car_view') as views,
+      count(distinct visitor_id) filter (where event_type = 'car_view') as visitors,
+      count(*) filter (where event_type = 'contact_click') as contacts
+    from private.site_analytics_events
+    where car_id <> ''
+      and event_type in ('car_view', 'contact_click')
+    group by car_id
+  ) sub;
+
+  return coalesce(v_result, '{}'::jsonb);
+end;
+$$;
+
 create or replace function public.admin_reset_site_analytics()
 returns boolean
 language plpgsql
@@ -400,6 +438,9 @@ grant execute on function public.track_site_event(text, text, text, text, text, 
 
 revoke all on function public.admin_get_site_analytics(integer) from public, anon;
 grant execute on function public.admin_get_site_analytics(integer) to authenticated;
+
+revoke all on function public.admin_get_car_view_counts() from public, anon;
+grant execute on function public.admin_get_car_view_counts() to authenticated;
 
 revoke all on function public.admin_reset_site_analytics() from public, anon;
 grant execute on function public.admin_reset_site_analytics() to authenticated;
