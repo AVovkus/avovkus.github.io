@@ -1408,7 +1408,7 @@
           emptyTitleEl.textContent =
             pageName === "transit"
               ? "Наразі немає авто в дорозі"
-              : "Наразі немає авто на майданчику";
+              : "Наразі немає авто в наявності";
         } else {
           emptyTitleEl.textContent =
             pageName === "transit"
@@ -1423,7 +1423,7 @@
         if (pageCars.length === 0) {
           emptyTextEl.textContent =
             pageName === "transit"
-              ? "Очікуємо нові надходження в дорозі. Перегляньте розмитнені авто на майданчику або зателефонуйте нам для індивідуального підбору."
+              ? "Очікуємо нові надходження в дорозі. Перегляньте розмитнені авто в наявності або зателефонуйте нам для індивідуального підбору."
               : "Перегляньте авто в дорозі або зателефонуйте нам — допоможемо підібрати потрібний автомобіль.";
         } else {
           emptyTextEl.textContent = emptyTextEl.dataset.defaultText;
@@ -1438,7 +1438,7 @@
       els.carsCount.textContent =
         pageName === "transit"
           ? "Показано " + list.length + " із " + pageCars.length + " авто в дорозі"
-          : "Показано " + list.length + " із " + pageCars.length + " авто на майданчику";
+          : "Показано " + list.length + " із " + pageCars.length + " авто в наявності";
     }
 
     updateFilterHighlight();
