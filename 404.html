@@ -24,6 +24,8 @@
           target = "/";
         } else if (sub === "about" || sub === "about.html") {
           target = "/about.html";
+        } else if (sub === "in-transit" || sub === "in-transit.html" || sub === "v-dorozi" || sub === "transit") {
+          target = "/in-transit.html";
         } else if (sub === "calculator" || sub === "calculator.html") {
           target = "/";
         } else if (sub === "admin" || sub === "admin.html") {
@@ -33,6 +35,8 @@
         }
       } else if (path === "/about") {
         target = "/about.html";
+      } else if (path === "/in-transit" || path === "/v-dorozi" || path === "/transit") {
+        target = "/in-transit.html";
       } else if (path === "/calculator") {
         target = "/";
       } else if (path === "/admin") {

@@ -255,7 +255,7 @@
   }
 
   function hydrateAboutStats() {
-    if (els.aboutLiveCars) els.aboutLiveCars.textContent = String(cars.length);
+    if (els.aboutLiveCars) els.aboutLiveCars.textContent = String(getCarsForPage("lot").length);
   }
 
   function deriveTelHref(rawHref, rawDisplay) {
@@ -458,6 +458,32 @@
     return capitalizeLabel((car && car.status) || "");
   }
 
+  function getCurrentPageName() {
+    return String((document.body && document.body.getAttribute("data-page")) || "")
+      .trim()
+      .toLowerCase();
+  }
+
+  function isCarInTransit(car) {
+    return getCarStatusLabel(car).trim().toLowerCase() === "в дорозі";
+  }
+
+  function isCarAvailableOnLot(car) {
+    var status = getCarStatusLabel(car).trim().toLowerCase();
+    return !status || status === "в наявності";
+  }
+
+  function getCarsForPage(pageName) {
+    var page = String(pageName || getCurrentPageName() || "").trim().toLowerCase();
+    if (page === "transit") {
+      return cars.filter(isCarInTransit);
+    }
+    if (page === "lot") {
+      return cars.filter(isCarAvailableOnLot);
+    }
+    return cars.slice();
+  }
+
   function populateSelectFromMap(selectEl, labelMap, keys, prevValue) {
     if (!selectEl) return "all";
     keys.forEach(function (key) {
@@ -473,6 +499,7 @@
 
   function initFilterOptions() {
     if (!hasLotDom()) return;
+    var pageCars = getCarsForPage();
     var prevBrand = String(els.filterBrand ? els.filterBrand.value || "all" : "all").toLowerCase();
     var prevBody = String(els.filterBody ? els.filterBody.value || "all" : "all").toLowerCase();
     var prevFuel = String(els.filterFuel ? els.filterFuel.value || "all" : "all").toLowerCase();
@@ -481,18 +508,20 @@
     resetSelectToAllOption(els.filterBrand);
     resetSelectToAllOption(els.filterBody);
     resetSelectToAllOption(els.filterFuel);
-    resetSelectToAllOption(els.filterStatus);
+    if (els.filterStatus) resetSelectToAllOption(els.filterStatus);
 
     var brandMap = {};
     var bodyMap = {};
     var fuelMap = {};
     var statusMap = {};
 
-    CANONICAL_STATUSES.forEach(function (st) {
-      statusMap[st.toLowerCase()] = st;
-    });
+    if (els.filterStatus) {
+      CANONICAL_STATUSES.forEach(function (st) {
+        statusMap[st.toLowerCase()] = st;
+      });
+    }
 
-    cars.forEach(function (car) {
+    pageCars.forEach(function (car) {
       var rawBrand = String(car.brand || "").trim();
       var brandKey = rawBrand.toLowerCase();
       if (brandKey && !brandMap[brandKey]) brandMap[brandKey] = rawBrand;
@@ -505,9 +534,11 @@
       var fuelKey = rawFuel.toLowerCase();
       if (fuelKey && !fuelMap[fuelKey]) fuelMap[fuelKey] = rawFuel;
 
-      var statusLabel = getCarStatusLabel(car);
-      var statusKey = statusLabel.toLowerCase();
-      if (statusKey && !statusMap[statusKey]) statusMap[statusKey] = statusLabel;
+      if (els.filterStatus) {
+        var statusLabel = getCarStatusLabel(car);
+        var statusKey = statusLabel.toLowerCase();
+        if (statusKey && !statusMap[statusKey]) statusMap[statusKey] = statusLabel;
+      }
     });
 
     var sortUk = function (map) {
@@ -516,32 +547,37 @@
       });
     };
 
-    var canonicalStatusKeys = CANONICAL_STATUSES.map(function (st) {
-      return st.toLowerCase();
-    });
-    var extraStatusKeys = Object.keys(statusMap)
-      .filter(function (k) {
-        return canonicalStatusKeys.indexOf(k) === -1;
-      })
-      .sort(function (a, b) {
-        return statusMap[a].localeCompare(statusMap[b], "uk");
-      });
-
     state.filters.brand = populateSelectFromMap(els.filterBrand, brandMap, sortUk(brandMap), prevBrand);
     state.filters.body = populateSelectFromMap(els.filterBody, bodyMap, sortUk(bodyMap), prevBody);
     state.filters.fuel = populateSelectFromMap(els.filterFuel, fuelMap, sortUk(fuelMap), prevFuel);
-    state.filters.status = populateSelectFromMap(
-      els.filterStatus,
-      statusMap,
-      canonicalStatusKeys.concat(extraStatusKeys),
-      prevStatus
-    );
+
+    if (els.filterStatus) {
+      var canonicalStatusKeys = CANONICAL_STATUSES.map(function (st) {
+        return st.toLowerCase();
+      });
+      var extraStatusKeys = Object.keys(statusMap)
+        .filter(function (k) {
+          return canonicalStatusKeys.indexOf(k) === -1;
+        })
+        .sort(function (a, b) {
+          return statusMap[a].localeCompare(statusMap[b], "uk");
+        });
+      state.filters.status = populateSelectFromMap(
+        els.filterStatus,
+        statusMap,
+        canonicalStatusKeys.concat(extraStatusKeys),
+        prevStatus
+      );
+    } else {
+      state.filters.status = "all";
+    }
 
     syncFilterBounds();
   }
 
   function computeCatalogBounds() {
-    if (!cars || cars.length === 0) {
+    var pageCars = getCarsForPage();
+    if (!pageCars || pageCars.length === 0) {
       return { minYear: 2010, maxYear: 2026, minPrice: 0, maxPrice: 50000 };
     }
     var minY = Infinity;
@@ -549,7 +585,7 @@
     var minP = Infinity;
     var maxP = -Infinity;
 
-    cars.forEach(function (car) {
+    pageCars.forEach(function (car) {
       var y = Number(car.year) || new Date().getFullYear();
       var p = Number(car.priceUsd) || 0;
       if (y < minY) minY = y;
@@ -1098,8 +1134,8 @@
     var brandFilter = String(f.brand || "all").trim().toLowerCase();
     var bodyFilter = String(f.body || "all").trim().toLowerCase();
     var fuelFilter = String(f.fuel || "all").trim().toLowerCase();
-    var statusFilter = String(f.status || "all").trim().toLowerCase();
-    var list = cars.filter(function (car) {
+    var statusFilter = els.filterStatus ? String(f.status || "all").trim().toLowerCase() : "all";
+    var list = getCarsForPage().filter(function (car) {
       if (brandFilter !== "all" && String(car.brand || "").trim().toLowerCase() !== brandFilter) return false;
       if (bodyFilter !== "all" && getCarBodyLabel(car).toLowerCase() !== bodyFilter) return false;
       if (fuelFilter !== "all" && String(car.fuel || "").trim().toLowerCase() !== fuelFilter) return false;
@@ -1333,7 +1369,7 @@
       { slot: els.filterBrand ? els.filterBrand.closest(".filter-slot") : null, active: f.brand !== "all" },
       { slot: els.filterBody ? els.filterBody.closest(".filter-slot") : null, active: f.body !== "all" },
       { slot: els.filterFuel ? els.filterFuel.closest(".filter-slot") : null, active: f.fuel !== "all" },
-      { slot: els.filterStatus ? els.filterStatus.closest(".filter-slot") : null, active: f.status !== "all" },
+      { slot: els.filterStatus ? els.filterStatus.closest(".filter-slot") : null, active: Boolean(els.filterStatus && f.status !== "all") },
       { slot: els.filterYearSlot, active: yearActive },
       { slot: els.filterPriceSlot, active: priceActive },
       { slot: els.filterSort ? els.filterSort.closest(".filter-slot") : null, active: f.sort !== "default" }
@@ -1352,6 +1388,8 @@
 
   function renderCars() {
     if (!hasLotDom()) return;
+    var pageName = getCurrentPageName();
+    var pageCars = getCarsForPage(pageName);
     var list = getFilteredCars();
     els.carsGrid.innerHTML = "";
 
@@ -1361,11 +1399,46 @@
 
     var hasResults = list.length > 0;
     els.carsGrid.hidden = !hasResults;
-    if (els.carsEmpty) els.carsEmpty.hidden = hasResults;
+    if (els.carsEmpty) {
+      els.carsEmpty.hidden = hasResults;
+      var emptyTitleEl = els.carsEmpty.querySelector(".empty-state__title");
+      var emptyTextEl = els.carsEmpty.querySelector(".empty-state__text");
+      if (emptyTitleEl) {
+        if (pageCars.length === 0) {
+          emptyTitleEl.textContent =
+            pageName === "transit"
+              ? "Наразі немає авто в дорозі"
+              : "Наразі немає авто на майданчику";
+        } else {
+          emptyTitleEl.textContent =
+            pageName === "transit"
+              ? "Авто в дорозі за обраними параметрами не знайдено"
+              : "За обраними параметрами авто не знайдено";
+        }
+      }
+      if (emptyTextEl) {
+        if (!emptyTextEl.dataset.defaultText) {
+          emptyTextEl.dataset.defaultText = emptyTextEl.textContent;
+        }
+        if (pageCars.length === 0) {
+          emptyTextEl.textContent =
+            pageName === "transit"
+              ? "Очікуємо нові надходження в дорозі. Перегляньте розмитнені авто на майданчику або зателефонуйте нам для індивідуального підбору."
+              : "Перегляньте авто в дорозі або зателефонуйте нам — допоможемо підібрати потрібний автомобіль.";
+        } else {
+          emptyTextEl.textContent = emptyTextEl.dataset.defaultText;
+        }
+      }
+    }
+    if (els.emptyResetBtn) {
+      els.emptyResetBtn.hidden = pageCars.length === 0;
+    }
 
     if (els.carsCount) {
       els.carsCount.textContent =
-        "Показано " + list.length + " із " + cars.length + " авто на майданчику";
+        pageName === "transit"
+          ? "Показано " + list.length + " із " + pageCars.length + " авто в дорозі"
+          : "Показано " + list.length + " із " + pageCars.length + " авто на майданчику";
     }
 
     updateFilterHighlight();
