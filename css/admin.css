@@ -178,8 +178,8 @@ textarea {
 /* Cards & Grids */
 .cars-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: 22px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
   align-items: start;
 }
 
@@ -814,9 +814,13 @@ textarea {
 /* Cars List */
 .admin-cars-list {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+.admin-cars-list .panel-desc {
+  grid-column: 1 / -1;
 }
 
 .admin-car-item {
@@ -1062,7 +1066,8 @@ textarea {
 
 @media (max-width: 980px) {
   .cars-workspace,
-  .deploy-grid {
+  .deploy-grid,
+  .admin-cars-list {
     grid-template-columns: 1fr;
   }
 }
