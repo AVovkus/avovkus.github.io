@@ -900,3 +900,5 @@ grant execute on function public.admin_get_car_view_counts() to authenticated;
 
 revoke all on function public.admin_reset_site_analytics() from public, anon;
 grant execute on function public.admin_reset_site_analytics() to authenticated;
+
+notify pgrst, 'reload schema';

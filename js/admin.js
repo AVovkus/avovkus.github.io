@@ -121,6 +121,7 @@
     els.analyticsSourcesList = document.getElementById("analytics-sources-list");
     els.adminViewsSqlBanner = document.getElementById("admin-views-sql-banner");
     els.adminCopyViewsSqlBtn = document.getElementById("admin-copy-views-sql-btn");
+    els.adminRecheckViewsBtn = document.getElementById("admin-recheck-views-btn");
 
     els.carForm = document.getElementById("car-form");
     els.carFormTitle = document.getElementById("car-form-title");
@@ -2589,7 +2590,7 @@
     }
 
     function copyAnalyticsSqlToClipboard() {
-      fetch("supabase-analytics.sql")
+      fetch("supabase-analytics.sql?v=20261219e", { cache: "no-store" })
         .then(function (res) {
           if (!res.ok) throw new Error("HTTP " + res.status);
           return res.text();
@@ -2609,7 +2610,7 @@
           document.body.removeChild(ta);
         })
         .then(function () {
-          showToast("SQL-скрипт скопійовано — вставте його в Supabase SQL Editor і натисніть Run");
+          showToast("Оновлений SQL-скрипт скопійовано — вставте його в Supabase SQL Editor і натисніть Run");
         })
         .catch(function () {
           showToast("Не вдалося скопіювати автоматично — відкрийте файл supabase-analytics.sql");
@@ -2622,6 +2623,20 @@
 
     if (els.adminCopyViewsSqlBtn) {
       els.adminCopyViewsSqlBtn.addEventListener("click", copyAnalyticsSqlToClipboard);
+    }
+
+    if (els.adminRecheckViewsBtn) {
+      els.adminRecheckViewsBtn.addEventListener("click", function () {
+        els.adminRecheckViewsBtn.disabled = true;
+        refreshCarViewCounts().then(function () {
+          els.adminRecheckViewsBtn.disabled = false;
+          if (els.adminViewsSqlBanner && els.adminViewsSqlBanner.hidden) {
+            showToast("Перегляди по всіх авто активовано");
+          } else {
+            showToast("Функція ще не знайдена в Supabase — вставте оновлений SQL у SQL Editor");
+          }
+        });
+      });
     }
 
     els.carPhotosInput.addEventListener("change", function (e) {
