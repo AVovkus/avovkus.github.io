@@ -54,7 +54,11 @@
       maxYear: 2026,
       minPrice: 0,
       maxPrice: 50000
-    }
+    },
+    analyticsDays: 30,
+    analyticsLoading: false,
+    analyticsLoaded: false,
+    analyticsData: null
   };
 
   var els = {};
@@ -84,8 +88,34 @@
     els.tabs = document.querySelectorAll(".admin-tab");
     els.tabCarsCount = document.getElementById("tab-cars-count");
     els.panelCars = document.getElementById("panel-cars");
+    els.panelAnalytics = document.getElementById("panel-analytics");
     els.panelSettings = document.getElementById("panel-settings");
     els.panelDeploy = document.getElementById("panel-deploy");
+
+    els.analyticsStatusText = document.getElementById("analytics-status-text");
+    els.analyticsPeriodGroup = document.getElementById("analytics-period-group");
+    els.analyticsRefreshBtn = document.getElementById("analytics-refresh-btn");
+    els.analyticsResetBtn = document.getElementById("analytics-reset-btn");
+    els.analyticsIgnoreSelf = document.getElementById("analytics-ignore-self");
+    els.analyticsSetupBox = document.getElementById("analytics-setup-box");
+    els.analyticsSetupDesc = document.getElementById("analytics-setup-desc");
+    els.analyticsCopySqlBtn = document.getElementById("analytics-copy-sql-btn");
+    els.analyticsContent = document.getElementById("analytics-content");
+    els.analyticsOverviewStrip = document.getElementById("analytics-overview-strip");
+    els.analyticsKpiVisitors = document.getElementById("analytics-kpi-visitors");
+    els.analyticsKpiVisitorsMeta = document.getElementById("analytics-kpi-visitors-meta");
+    els.analyticsKpiSessions = document.getElementById("analytics-kpi-sessions");
+    els.analyticsKpiSessionsMeta = document.getElementById("analytics-kpi-sessions-meta");
+    els.analyticsKpiViews = document.getElementById("analytics-kpi-views");
+    els.analyticsKpiViewsMeta = document.getElementById("analytics-kpi-views-meta");
+    els.analyticsKpiContacts = document.getElementById("analytics-kpi-contacts");
+    els.analyticsKpiContactsMeta = document.getElementById("analytics-kpi-contacts-meta");
+    els.analyticsChartTitle = document.getElementById("analytics-chart-title");
+    els.analyticsDailyChart = document.getElementById("analytics-daily-chart");
+    els.analyticsTopCars = document.getElementById("analytics-top-cars");
+    els.analyticsPagesList = document.getElementById("analytics-pages-list");
+    els.analyticsDevicesList = document.getElementById("analytics-devices-list");
+    els.analyticsSourcesList = document.getElementById("analytics-sources-list");
 
     els.carForm = document.getElementById("car-form");
     els.carFormTitle = document.getElementById("car-form-title");
@@ -1987,10 +2017,353 @@
 
   var autoOrphanCleanupDone = false;
 
+  var PAGE_LABELS = {
+    lot: "Авто в наявності",
+    transit: "Авто в дорозі",
+    about: "Про нас",
+    calculator: "Калькулятор"
+  };
+
+  var DEVICE_LABELS = {
+    mobile: "Смартфони",
+    desktop: "Комп'ютери",
+    tablet: "Планшети"
+  };
+
+  function formatStatNumber(val) {
+    return Number(val || 0).toLocaleString("uk-UA");
+  }
+
+  function formatChartDayLabel(isoDate) {
+    var parts = String(isoDate || "").split("-");
+    if (parts.length !== 3) return String(isoDate || "");
+    return parts[2] + "." + parts[1];
+  }
+
+  function renderAnalyticsList(containerEl, rows, emptyText, getName, getCount, getValueText) {
+    if (!containerEl) return;
+    containerEl.innerHTML = "";
+    if (!Array.isArray(rows) || rows.length === 0) {
+      var empty = document.createElement("p");
+      empty.className = "analytics-empty";
+      empty.textContent = emptyText;
+      containerEl.appendChild(empty);
+      return;
+    }
+
+    var maxVal = 0;
+    rows.forEach(function (item) {
+      var c = Number(getCount(item)) || 0;
+      if (c > maxVal) maxVal = c;
+    });
+    if (maxVal <= 0) maxVal = 1;
+
+    rows.forEach(function (item) {
+      var count = Number(getCount(item)) || 0;
+      var pct = Math.max(4, Math.round((count / maxVal) * 100));
+
+      var row = document.createElement("div");
+      row.className = "analytics-row";
+
+      var head = document.createElement("div");
+      head.className = "analytics-row__head";
+
+      var nameEl = document.createElement("span");
+      nameEl.className = "analytics-row__name";
+      nameEl.textContent = getName(item);
+      nameEl.title = getName(item);
+
+      var valEl = document.createElement("span");
+      valEl.className = "analytics-row__val";
+      valEl.textContent = getValueText(item);
+
+      var bar = document.createElement("div");
+      bar.className = "analytics-row__bar";
+
+      var fill = document.createElement("div");
+      fill.className = "analytics-row__fill";
+      fill.style.width = pct + "%";
+
+      bar.appendChild(fill);
+      head.appendChild(nameEl);
+      head.appendChild(valEl);
+      row.appendChild(head);
+      row.appendChild(bar);
+      containerEl.appendChild(row);
+    });
+  }
+
+  function renderAnalyticsDailyChart(dailyRows) {
+    if (!els.analyticsDailyChart) return;
+    els.analyticsDailyChart.innerHTML = "";
+    if (!Array.isArray(dailyRows) || dailyRows.length === 0) {
+      var empty = document.createElement("p");
+      empty.className = "analytics-empty";
+      empty.textContent = "Даних по днях поки немає.";
+      els.analyticsDailyChart.appendChild(empty);
+      return;
+    }
+
+    if (els.analyticsChartTitle) {
+      els.analyticsChartTitle.textContent =
+        "Динаміка відвідувань по днях (останні " + dailyRows.length + " дн.)";
+    }
+
+    var maxVisitors = 0;
+    dailyRows.forEach(function (d) {
+      var v = Number(d && d.visitors) || 0;
+      if (v > maxVisitors) maxVisitors = v;
+    });
+    if (maxVisitors <= 0) maxVisitors = 1;
+
+    dailyRows.forEach(function (d) {
+      var visitors = Number(d && d.visitors) || 0;
+      var sessions = Number(d && d.sessions) || 0;
+      var carViews = Number(d && d.carViews) || 0;
+      var pct = visitors > 0 ? Math.max(8, Math.round((visitors / maxVisitors) * 100)) : 3;
+
+      var col = document.createElement("div");
+      col.className = "analytics-bar-col";
+      col.title =
+        formatChartDayLabel(d.date) +
+        " — унікальних: " +
+        visitors +
+        ", входів: " +
+        sessions +
+        ", переглядів авто: " +
+        carViews;
+
+      var num = document.createElement("span");
+      num.className = "analytics-bar-num";
+      num.textContent = visitors > 0 ? String(visitors) : "";
+
+      var track = document.createElement("div");
+      track.className = "analytics-bar-track";
+
+      var fill = document.createElement("div");
+      fill.className = "analytics-bar-fill" + (visitors === 0 ? " is-zero" : "");
+      fill.style.height = pct + "%";
+
+      var dateEl = document.createElement("span");
+      dateEl.className = "analytics-bar-date";
+      dateEl.textContent = formatChartDayLabel(d.date);
+
+      track.appendChild(fill);
+      col.appendChild(num);
+      col.appendChild(track);
+      col.appendChild(dateEl);
+      els.analyticsDailyChart.appendChild(col);
+    });
+  }
+
+  function renderSiteAnalytics(data) {
+    if (!els.analyticsContent) return;
+    if (els.analyticsSetupBox) els.analyticsSetupBox.hidden = true;
+    els.analyticsContent.hidden = false;
+
+    var summary = (data && data.summary) || {};
+    var period = (data && data.period) || {};
+
+    if (els.analyticsOverviewStrip) {
+      els.analyticsOverviewStrip.innerHTML = "";
+      var stripItems = [
+        { label: "Сьогодні", data: summary.today || {} },
+        { label: "Останні 7 днів", data: summary.days7 || {} },
+        { label: "Останні 30 днів", data: summary.days30 || {} },
+        { label: "Весь час", data: summary.allTime || {} }
+      ];
+      stripItems.forEach(function (item) {
+        var box = document.createElement("div");
+        box.className = "analytics-strip__item";
+
+        var lbl = document.createElement("span");
+        lbl.className = "analytics-strip__label";
+        lbl.textContent = item.label;
+
+        var val = document.createElement("strong");
+        val.className = "analytics-strip__value";
+        val.textContent = formatStatNumber(item.data.visitors) + " людей";
+
+        var sub = document.createElement("span");
+        sub.className = "analytics-strip__sub";
+        sub.textContent =
+          "Входів: " +
+          formatStatNumber(item.data.sessions) +
+          " · Авто: " +
+          formatStatNumber(item.data.carViews);
+
+        box.appendChild(lbl);
+        box.appendChild(val);
+        box.appendChild(sub);
+        els.analyticsOverviewStrip.appendChild(box);
+      });
+    }
+
+    if (els.analyticsKpiVisitors) {
+      els.analyticsKpiVisitors.textContent = formatStatNumber(period.visitors);
+    }
+    if (els.analyticsKpiVisitorsMeta) {
+      els.analyticsKpiVisitorsMeta.textContent =
+        "Нових: " +
+        formatStatNumber(period.newVisitors) +
+        " · Повернулися: " +
+        formatStatNumber(period.returningVisitors);
+    }
+
+    if (els.analyticsKpiSessions) {
+      els.analyticsKpiSessions.textContent = formatStatNumber(period.sessions);
+    }
+    if (els.analyticsKpiSessionsMeta) {
+      var visitorsNum = Number(period.visitors) || 0;
+      var sessionsNum = Number(period.sessions) || 0;
+      var avgVisits = visitorsNum > 0 ? (sessionsNum / visitorsNum).toFixed(1) : "0.0";
+      els.analyticsKpiSessionsMeta.textContent = "У середньому входів на людину: " + avgVisits;
+    }
+
+    if (els.analyticsKpiViews) {
+      var totalViews = (Number(period.pageViews) || 0) + (Number(period.carViews) || 0);
+      els.analyticsKpiViews.textContent = formatStatNumber(totalViews);
+    }
+    if (els.analyticsKpiViewsMeta) {
+      els.analyticsKpiViewsMeta.textContent =
+        "Сторінки: " +
+        formatStatNumber(period.pageViews) +
+        " · Картки авто: " +
+        formatStatNumber(period.carViews);
+    }
+
+    if (els.analyticsKpiContacts) {
+      els.analyticsKpiContacts.textContent = formatStatNumber(period.contactClicks);
+    }
+    if (els.analyticsKpiContactsMeta) {
+      var channels = Array.isArray(data && data.channels) ? data.channels : [];
+      var phoneCount = 0;
+      var tgCount = 0;
+      channels.forEach(function (ch) {
+        if (!ch) return;
+        if (ch.channel === "telegram") tgCount += Number(ch.clicks) || 0;
+        else phoneCount += Number(ch.clicks) || 0;
+      });
+      els.analyticsKpiContactsMeta.textContent =
+        "Телефон: " + formatStatNumber(phoneCount) + " · Telegram: " + formatStatNumber(tgCount);
+    }
+
+    renderAnalyticsDailyChart(data && data.daily);
+
+    renderAnalyticsList(
+      els.analyticsTopCars,
+      data && data.topCars,
+      "Картки авто за обраний період ще не відкривали.",
+      function (c) { return c.carTitle || c.carId; },
+      function (c) { return c.views; },
+      function (c) { return formatStatNumber(c.views) + " (" + formatStatNumber(c.visitors) + " люд.)"; }
+    );
+
+    renderAnalyticsList(
+      els.analyticsPagesList,
+      data && data.pages,
+      "Переглядів сторінок за обраний період ще немає.",
+      function (p) { return PAGE_LABELS[p.page] || p.page; },
+      function (p) { return p.views; },
+      function (p) { return formatStatNumber(p.views) + " (" + formatStatNumber(p.visitors) + " люд.)"; }
+    );
+
+    renderAnalyticsList(
+      els.analyticsDevicesList,
+      data && data.devices,
+      "Немає даних про пристрої.",
+      function (d) { return DEVICE_LABELS[d.device] || d.device; },
+      function (d) { return d.visitors; },
+      function (d) { return formatStatNumber(d.visitors) + " люд. (" + formatStatNumber(d.sessions) + " вход.)"; }
+    );
+
+    renderAnalyticsList(
+      els.analyticsSourcesList,
+      data && data.sources,
+      "Немає даних про джерела переходів.",
+      function (s) { return s.source || "Прямий перехід"; },
+      function (s) { return s.sessions; },
+      function (s) { return formatStatNumber(s.sessions) + " вход. (" + formatStatNumber(s.visitors) + " люд.)"; }
+    );
+
+    if (els.analyticsStatusText) {
+      var daysLabel =
+        Number(period.days) >= 3650
+          ? "весь час"
+          : Number(period.days) === 1
+            ? "сьогодні"
+            : "останні " + period.days + " дн.";
+      els.analyticsStatusText.textContent =
+        "Показано дані за " + daysLabel + " (київський час · оновлено щойно).";
+    }
+  }
+
+  function showAnalyticsSetupState(message, allowSqlCopy) {
+    if (els.analyticsContent) els.analyticsContent.hidden = true;
+    if (els.analyticsSetupBox) els.analyticsSetupBox.hidden = false;
+    if (els.analyticsSetupDesc && message) els.analyticsSetupDesc.textContent = message;
+    if (els.analyticsCopySqlBtn) els.analyticsCopySqlBtn.hidden = !allowSqlCopy;
+    if (els.analyticsStatusText) {
+      els.analyticsStatusText.textContent = "Очікує одноразового налаштування в Supabase SQL Editor.";
+    }
+  }
+
+  function fetchSiteAnalytics(showSuccessToast) {
+    if (!store.loadSiteAnalytics) return Promise.resolve();
+    var sb = store.getSupabaseConfig();
+    if (!sb.configured) {
+      showAnalyticsSetupState(
+        "Статистика працює у хмарному режимі Supabase. Підключіть проєкт Supabase у js/data.js.",
+        false
+      );
+      return Promise.resolve();
+    }
+
+    if (state.analyticsLoading) return Promise.resolve();
+    state.analyticsLoading = true;
+    if (els.analyticsRefreshBtn) {
+      els.analyticsRefreshBtn.disabled = true;
+      els.analyticsRefreshBtn.textContent = "Оновлення...";
+    }
+
+    return store
+      .loadSiteAnalytics(state.analyticsDays)
+      .then(function (res) {
+        state.analyticsLoaded = true;
+        state.analyticsData = res;
+        renderSiteAnalytics(res);
+        if (showSuccessToast) showToast("Статистику оновлено");
+      })
+      .catch(function (err) {
+        if (err && err.code === "AUTH_EXPIRED") {
+          handleActionError("", err);
+          return;
+        }
+        if (err && err.code === "ANALYTICS_NOT_SETUP") {
+          showAnalyticsSetupState(
+            "Таблиця та функції статистики ще не створені у вашій базі Supabase. Виконайте короткий скрипт нижче — це потрібно зробити один раз.",
+            true
+          );
+          return;
+        }
+        handleActionError("Помилка завантаження статистики: ", err);
+      })
+      .then(function () {
+        state.analyticsLoading = false;
+        if (els.analyticsRefreshBtn) {
+          els.analyticsRefreshBtn.disabled = false;
+          els.analyticsRefreshBtn.textContent = "Оновити";
+        }
+      });
+  }
+
   function showDashboard() {
     els.loginView.hidden = true;
     els.dashboardView.hidden = false;
     els.logoutBtn.hidden = false;
+    if (els.analyticsIgnoreSelf && store.isAnalyticsSelfIgnored) {
+      els.analyticsIgnoreSelf.checked = store.isAnalyticsSelfIgnored();
+    }
     refreshState().then(function () {
       var sb = store.getSupabaseConfig();
       if (sb.configured && !autoOrphanCleanupDone && store.cleanupOrphanedStorageFiles) {
@@ -2077,10 +2450,94 @@
           t.setAttribute("aria-selected", String(active));
         });
         els.panelCars.hidden = target !== "cars";
+        if (els.panelAnalytics) els.panelAnalytics.hidden = target !== "analytics";
         els.panelSettings.hidden = target !== "settings";
         els.panelDeploy.hidden = target !== "deploy";
+        if (target === "analytics") {
+          fetchSiteAnalytics(false);
+        }
       });
     });
+
+    if (els.analyticsPeriodGroup) {
+      els.analyticsPeriodGroup.querySelectorAll("[data-analytics-days]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var days = Number(btn.getAttribute("data-analytics-days")) || 30;
+          state.analyticsDays = days;
+          els.analyticsPeriodGroup.querySelectorAll("[data-analytics-days]").forEach(function (b) {
+            b.classList.toggle("is-active", b === btn);
+          });
+          fetchSiteAnalytics(false);
+        });
+      });
+    }
+
+    if (els.analyticsRefreshBtn) {
+      els.analyticsRefreshBtn.addEventListener("click", function () {
+        fetchSiteAnalytics(true);
+      });
+    }
+
+    if (els.analyticsIgnoreSelf && store.setAnalyticsSelfIgnored) {
+      els.analyticsIgnoreSelf.addEventListener("change", function (e) {
+        var ignored = Boolean(e.target.checked);
+        store.setAnalyticsSelfIgnored(ignored);
+        showToast(
+          ignored
+            ? "Ваші перегляди з цього браузера не враховуватимуться"
+            : "Тестовий режим: перегляди з цього браузера враховуються"
+        );
+      });
+    }
+
+    if (els.analyticsResetBtn && store.resetSiteAnalytics) {
+      els.analyticsResetBtn.addEventListener("click", function () {
+        if (!window.confirm("Очистити всю накопичену статистику відвідування сайту?")) return;
+        els.analyticsResetBtn.disabled = true;
+        store
+          .resetSiteAnalytics()
+          .then(function () {
+            showToast("Статистику очищено");
+            return fetchSiteAnalytics(false);
+          })
+          .catch(function (err) {
+            handleActionError("Помилка очищення: ", err);
+          })
+          .then(function () {
+            els.analyticsResetBtn.disabled = false;
+          });
+      });
+    }
+
+    if (els.analyticsCopySqlBtn) {
+      els.analyticsCopySqlBtn.addEventListener("click", function () {
+        fetch("supabase-analytics.sql")
+          .then(function (res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.text();
+          })
+          .then(function (sqlText) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              return navigator.clipboard.writeText(sqlText);
+            }
+            var ta = document.createElement("textarea");
+            ta.value = sqlText;
+            ta.setAttribute("readonly", "readonly");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+          })
+          .then(function () {
+            showToast("SQL-скрипт скопійовано — вставте його в Supabase SQL Editor і натисніть Run");
+          })
+          .catch(function () {
+            showToast("Не вдалося скопіювати автоматично — відкрийте файл supabase-analytics.sql");
+          });
+      });
+    }
 
     els.carPhotosInput.addEventListener("change", function (e) {
       var files = Array.prototype.slice.call(e.target.files || []);

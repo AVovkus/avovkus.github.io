@@ -17,7 +17,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/admin.css?v=20261219b" />
+  <link rel="stylesheet" href="css/admin.css?v=20261219c" />
 </head>
 <body>
   <header class="admin-header">
@@ -84,6 +84,119 @@
 
           <button type="submit" class="btn btn--primary btn--full" id="login-submit-btn">Увійти в кабінет</button>
         </form>
+        <!-- Вкладка 4: Статистика відвідування -->
+        <div class="tab-panel" id="panel-analytics" hidden>
+          <div class="analytics-wrap">
+            <div class="panel-card analytics-toolbar-card">
+              <div class="analytics-toolbar">
+                <div>
+                  <h2 class="panel-card__title">Статистика відвідування сайту</h2>
+                  <p class="analytics-subtitle" id="analytics-status-text">
+                    Унікальні відвідувачі, перегляди сторінок і популярність авто (за київським часом).
+                  </p>
+                </div>
+
+                <div class="analytics-toolbar__actions">
+                  <div class="analytics-periods" id="analytics-period-group" role="group" aria-label="Період статистики">
+                    <button type="button" class="analytics-period-btn" data-analytics-days="1">Сьогодні</button>
+                    <button type="button" class="analytics-period-btn" data-analytics-days="7">7 днів</button>
+                    <button type="button" class="analytics-period-btn is-active" data-analytics-days="30">30 днів</button>
+                    <button type="button" class="analytics-period-btn" data-analytics-days="3650">Весь час</button>
+                  </div>
+                  <div class="analytics-toolbar__btns">
+                    <button type="button" class="btn btn--outline btn--sm" id="analytics-refresh-btn">Оновити</button>
+                    <button type="button" class="btn btn--danger-outline btn--sm" id="analytics-reset-btn">Очистити</button>
+                  </div>
+                </div>
+              </div>
+
+              <label class="analytics-self-toggle">
+                <input type="checkbox" id="analytics-ignore-self" checked />
+                <span>Не враховувати мої власні перегляди сайту з цього браузера</span>
+              </label>
+            </div>
+
+            <div class="panel-card analytics-setup-card" id="analytics-setup-box" hidden>
+              <h3 class="panel-card__title">Потрібно один раз активувати статистику в Supabase</h3>
+              <p class="panel-desc" id="analytics-setup-desc">
+                База каталогу працює, але таблиця і функції для підрахунку відвідувань у Supabase ще не створені.
+              </p>
+              <ol class="deploy-steps">
+                <li>Натисніть кнопку нижче, щоб скопіювати SQL-скрипт з файлу <code>supabase-analytics.sql</code>.</li>
+                <li>Відкрийте ваш проєкт у Supabase → <em>SQL Editor</em>, вставте скрипт і натисніть <strong>Run</strong>.</li>
+                <li>Поверніться сюди й натисніть кнопку <strong>Оновити</strong> — статистика почне збиратися автоматично.</li>
+              </ol>
+              <div class="deploy-actions">
+                <button type="button" class="btn btn--primary btn--sm" id="analytics-copy-sql-btn">
+                  Скопіювати SQL для Supabase
+                </button>
+              </div>
+            </div>
+
+            <div class="analytics-content" id="analytics-content">
+              <div class="analytics-strip" id="analytics-overview-strip"></div>
+
+              <div class="analytics-kpis" id="analytics-kpi-grid">
+                <div class="panel-card analytics-kpi">
+                  <span class="analytics-kpi__label">Унікальні відвідувачі</span>
+                  <strong class="analytics-kpi__value" id="analytics-kpi-visitors">—</strong>
+                  <span class="analytics-kpi__meta" id="analytics-kpi-visitors-meta">Завантажуємо...</span>
+                </div>
+
+                <div class="panel-card analytics-kpi">
+                  <span class="analytics-kpi__label">Заходи (візити)</span>
+                  <strong class="analytics-kpi__value" id="analytics-kpi-sessions">—</strong>
+                  <span class="analytics-kpi__meta" id="analytics-kpi-sessions-meta">—</span>
+                </div>
+
+                <div class="panel-card analytics-kpi">
+                  <span class="analytics-kpi__label">Перегляди сторінок / авто</span>
+                  <strong class="analytics-kpi__value" id="analytics-kpi-views">—</strong>
+                  <span class="analytics-kpi__meta" id="analytics-kpi-views-meta">—</span>
+                </div>
+
+                <div class="panel-card analytics-kpi">
+                  <span class="analytics-kpi__label">Звернення (тел / Telegram)</span>
+                  <strong class="analytics-kpi__value" id="analytics-kpi-contacts">—</strong>
+                  <span class="analytics-kpi__meta" id="analytics-kpi-contacts-meta">—</span>
+                </div>
+              </div>
+
+              <div class="panel-card analytics-chart-card">
+                <div class="panel-card__head">
+                  <h3 class="panel-card__title" id="analytics-chart-title">Динаміка відвідувань по днях</h3>
+                  <span class="analytics-chart-legend">Унікальні відвідувачі / заходи</span>
+                </div>
+                <div class="analytics-chart" id="analytics-daily-chart"></div>
+              </div>
+
+              <div class="analytics-details-grid">
+                <div class="panel-card">
+                  <div class="panel-card__head">
+                    <h3 class="panel-card__title">Найпопулярніші авто</h3>
+                  </div>
+                  <div class="analytics-list" id="analytics-top-cars"></div>
+                </div>
+
+                <div class="panel-card">
+                  <div class="panel-card__head">
+                    <h3 class="panel-card__title">Сторінки сайту</h3>
+                  </div>
+                  <div class="analytics-list" id="analytics-pages-list"></div>
+                </div>
+
+                <div class="panel-card">
+                  <div class="panel-card__head">
+                    <h3 class="panel-card__title">Пристрої та джерела</h3>
+                  </div>
+                  <div class="analytics-list" id="analytics-devices-list"></div>
+                  <h4 class="analytics-subhead">Звідки переходять</h4>
+                  <div class="analytics-list" id="analytics-sources-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- Панель керування -->
@@ -91,6 +204,9 @@
         <div class="admin-tabs" role="tablist">
           <button type="button" class="admin-tab is-active" data-tab="cars" role="tab" aria-selected="true">
             Авто на майданчику (<span id="tab-cars-count">0</span>)
+          </button>
+          <button type="button" class="admin-tab" data-tab="analytics" role="tab" aria-selected="false">
+            Статистика
           </button>
           <button type="button" class="admin-tab" data-tab="settings" role="tab" aria-selected="false">
             Контакти та курси
@@ -661,6 +777,119 @@
             </div>
           </div>
         </div>
+        <!-- Вкладка 4: Статистика відвідування -->
+        <div class="tab-panel" id="panel-analytics" hidden>
+          <div class="analytics-wrap">
+            <div class="panel-card analytics-toolbar-card">
+              <div class="analytics-toolbar">
+                <div>
+                  <h2 class="panel-card__title">Статистика відвідування сайту</h2>
+                  <p class="analytics-subtitle" id="analytics-status-text">
+                    Унікальні відвідувачі, перегляди сторінок і популярність авто (за київським часом).
+                  </p>
+                </div>
+
+                <div class="analytics-toolbar__actions">
+                  <div class="analytics-periods" id="analytics-period-group" role="group" aria-label="Період статистики">
+                    <button type="button" class="analytics-period-btn" data-analytics-days="1">Сьогодні</button>
+                    <button type="button" class="analytics-period-btn" data-analytics-days="7">7 днів</button>
+                    <button type="button" class="analytics-period-btn is-active" data-analytics-days="30">30 днів</button>
+                    <button type="button" class="analytics-period-btn" data-analytics-days="3650">Весь час</button>
+                  </div>
+                  <div class="analytics-toolbar__btns">
+                    <button type="button" class="btn btn--outline btn--sm" id="analytics-refresh-btn">Оновити</button>
+                    <button type="button" class="btn btn--danger-outline btn--sm" id="analytics-reset-btn">Очистити</button>
+                  </div>
+                </div>
+              </div>
+
+              <label class="analytics-self-toggle">
+                <input type="checkbox" id="analytics-ignore-self" checked />
+                <span>Не враховувати мої власні перегляди сайту з цього браузера</span>
+              </label>
+            </div>
+
+            <div class="panel-card analytics-setup-card" id="analytics-setup-box" hidden>
+              <h3 class="panel-card__title">Потрібно один раз активувати статистику в Supabase</h3>
+              <p class="panel-desc" id="analytics-setup-desc">
+                База каталогу працює, але таблиця і функції для підрахунку відвідувань у Supabase ще не створені.
+              </p>
+              <ol class="deploy-steps">
+                <li>Натисніть кнопку нижче, щоб скопіювати SQL-скрипт з файлу <code>supabase-analytics.sql</code>.</li>
+                <li>Відкрийте ваш проєкт у Supabase → <em>SQL Editor</em>, вставте скрипт і натисніть <strong>Run</strong>.</li>
+                <li>Поверніться сюди й натисніть кнопку <strong>Оновити</strong> — статистика почне збиратися автоматично.</li>
+              </ol>
+              <div class="deploy-actions">
+                <button type="button" class="btn btn--primary btn--sm" id="analytics-copy-sql-btn">
+                  Скопіювати SQL для Supabase
+                </button>
+              </div>
+            </div>
+
+            <div class="analytics-content" id="analytics-content">
+              <div class="analytics-strip" id="analytics-overview-strip"></div>
+
+              <div class="analytics-kpis" id="analytics-kpi-grid">
+                <div class="panel-card analytics-kpi">
+                  <span class="analytics-kpi__label">Унікальні відвідувачі</span>
+                  <strong class="analytics-kpi__value" id="analytics-kpi-visitors">—</strong>
+                  <span class="analytics-kpi__meta" id="analytics-kpi-visitors-meta">Завантажуємо...</span>
+                </div>
+
+                <div class="panel-card analytics-kpi">
+                  <span class="analytics-kpi__label">Заходи (візити)</span>
+                  <strong class="analytics-kpi__value" id="analytics-kpi-sessions">—</strong>
+                  <span class="analytics-kpi__meta" id="analytics-kpi-sessions-meta">—</span>
+                </div>
+
+                <div class="panel-card analytics-kpi">
+                  <span class="analytics-kpi__label">Перегляди сторінок / авто</span>
+                  <strong class="analytics-kpi__value" id="analytics-kpi-views">—</strong>
+                  <span class="analytics-kpi__meta" id="analytics-kpi-views-meta">—</span>
+                </div>
+
+                <div class="panel-card analytics-kpi">
+                  <span class="analytics-kpi__label">Звернення (тел / Telegram)</span>
+                  <strong class="analytics-kpi__value" id="analytics-kpi-contacts">—</strong>
+                  <span class="analytics-kpi__meta" id="analytics-kpi-contacts-meta">—</span>
+                </div>
+              </div>
+
+              <div class="panel-card analytics-chart-card">
+                <div class="panel-card__head">
+                  <h3 class="panel-card__title" id="analytics-chart-title">Динаміка відвідувань по днях</h3>
+                  <span class="analytics-chart-legend">Унікальні відвідувачі / заходи</span>
+                </div>
+                <div class="analytics-chart" id="analytics-daily-chart"></div>
+              </div>
+
+              <div class="analytics-details-grid">
+                <div class="panel-card">
+                  <div class="panel-card__head">
+                    <h3 class="panel-card__title">Найпопулярніші авто</h3>
+                  </div>
+                  <div class="analytics-list" id="analytics-top-cars"></div>
+                </div>
+
+                <div class="panel-card">
+                  <div class="panel-card__head">
+                    <h3 class="panel-card__title">Сторінки сайту</h3>
+                  </div>
+                  <div class="analytics-list" id="analytics-pages-list"></div>
+                </div>
+
+                <div class="panel-card">
+                  <div class="panel-card__head">
+                    <h3 class="panel-card__title">Пристрої та джерела</h3>
+                  </div>
+                  <div class="analytics-list" id="analytics-devices-list"></div>
+                  <h4 class="analytics-subhead">Звідки переходять</h4>
+                  <div class="analytics-list" id="analytics-sources-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   </main>
@@ -669,7 +898,7 @@
 
   <script defer src="js/data.js?v=20261204a"></script>
   <script defer src="js/vehicles.js?v=20261128"></script>
-  <script defer src="js/store.js?v=20261204a"></script>
-  <script defer src="js/admin.js?v=20261219a"></script>
+  <script defer src="js/store.js?v=20261219c"></script>
+  <script defer src="js/admin.js?v=20261219c"></script>
 </body>
 </html>
