@@ -1782,8 +1782,137 @@
     renderPhotoLightbox();
   }
 
+  var ANALYTICS_VISITOR_KEY = "lubeavto_visitor_id_v1";
+  var ANALYTICS_SESSION_KEY = "lubeavto_session_v1";
+  var ANALYTICS_SESSION_TTL_MS = 30 * 60 * 1000;
+  var analyticsRecentSent = {};
+
+  function isLikelyBot() {
+    try {
+      if (navigator.webdriver) return true;
+      var ua = String(navigator.userAgent || "").toLowerCase();
+      if (!ua) return true;
+      return /bot|crawl|spider|slurp|mediapartners|lighthouse|headless|prerender|facebookexternalhit|telegrambot|whatsapp|bingpreview|yandex|baidu|duckduckbot|semrush|ahrefs|mj12bot/i.test(
+        ua
+      );
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function makeAnalyticsToken(prefix) {
+    var rand = Math.random().toString(36).slice(2, 10);
+    var ts = Date.now().toString(36);
+    var raw = (prefix || "a") + "_" + ts + "_" + rand;
+    return raw.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+  }
+
+  function getAnalyticsVisitorId() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        var existing = localStorage.getItem(ANALYTICS_VISITOR_KEY);
+        if (existing && /^[A-Za-z0-9_-]{6,80}$/.test(existing)) return existing;
+        var next = makeAnalyticsToken("v");
+        localStorage.setItem(ANALYTICS_VISITOR_KEY, next);
+        return next;
+      }
+    } catch (e) {}
+    return makeAnalyticsToken("v");
+  }
+
+  function getAnalyticsSessionId() {
+    var nowMs = Date.now();
+    try {
+      if (typeof localStorage !== "undefined") {
+        var raw = localStorage.getItem(ANALYTICS_SESSION_KEY);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (
+            parsed &&
+            typeof parsed.id === "string" &&
+            /^[A-Za-z0-9_-]{6,80}$/.test(parsed.id) &&
+            typeof parsed.lastTs === "number" &&
+            nowMs - parsed.lastTs <= ANALYTICS_SESSION_TTL_MS
+          ) {
+            localStorage.setItem(ANALYTICS_SESSION_KEY, JSON.stringify({ id: parsed.id, lastTs: nowMs }));
+            return parsed.id;
+          }
+        }
+        var freshId = makeAnalyticsToken("s");
+        localStorage.setItem(ANALYTICS_SESSION_KEY, JSON.stringify({ id: freshId, lastTs: nowMs }));
+        return freshId;
+      }
+    } catch (e) {}
+    return makeAnalyticsToken("s");
+  }
+
+  function getAnalyticsDeviceType() {
+    var w = window.innerWidth || document.documentElement.clientWidth || 1200;
+    var ua = String((navigator && navigator.userAgent) || "").toLowerCase();
+    if (/ipad|tablet|playbook|silk/i.test(ua) || (w > 640 && w <= 1024 && /android/i.test(ua))) {
+      return "tablet";
+    }
+    if (w <= 768 || /iphone|ipod|android.*mobile|windows phone|mobile/i.test(ua)) {
+      return "mobile";
+    }
+    return "desktop";
+  }
+
+  function normalizeAnalyticsSourceHost() {
+    try {
+      var ref = String(document.referrer || "").trim();
+      if (!ref) return "";
+      var url = new URL(ref);
+      var host = String(url.hostname || "").toLowerCase().replace(/^www\./, "");
+      var curHost = String(window.location.hostname || "").toLowerCase().replace(/^www\./, "");
+      if (!host || host === curHost || host === "lubeavtomostyska.com.ua" || host === "avovkus.github.io") {
+        return "";
+      }
+      if (/^google\./.test(host) || /\.google\./.test(host)) return "Google";
+      if (host.indexOf("instagram.com") !== -1) return "Instagram";
+      if (host.indexOf("facebook.com") !== -1 || host === "fb.com" || host === "fb.me") return "Facebook";
+      if (host === "t.me" || host.indexOf("telegram") !== -1) return "Telegram";
+      if (host.indexOf("tiktok.com") !== -1) return "TikTok";
+      if (host.indexOf("youtube.com") !== -1 || host === "youtu.be") return "YouTube";
+      if (host.indexOf("bing.com") !== -1) return "Bing";
+      return host.slice(0, 60);
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function trackAnalytics(opts) {
+    if (isLikelyBot()) return;
+    if (!window.LubeAvtoStore || typeof window.LubeAvtoStore.trackSiteEvent !== "function") return;
+    var o = opts || {};
+    var eventType = String(o.eventType || "");
+    var page = getCurrentPageName() || "lot";
+    var carId = String(o.carId || "");
+    var carTitle = String(o.carTitle || "");
+    var contactChannel = String(o.contactChannel || "");
+    var dedupeKey = [eventType, page, carId, contactChannel].join("|");
+    var nowMs = Date.now();
+    if (analyticsRecentSent[dedupeKey] && nowMs - analyticsRecentSent[dedupeKey] < 15000) {
+      return;
+    }
+    analyticsRecentSent[dedupeKey] = nowMs;
+
+    window.LubeAvtoStore.trackSiteEvent({
+      eventType: eventType,
+      page: page,
+      carId: carId,
+      carTitle: carTitle,
+      contactChannel: contactChannel,
+      visitorId: getAnalyticsVisitorId(),
+      sessionId: getAnalyticsSessionId(),
+      deviceType: getAnalyticsDeviceType(),
+      sourceHost: eventType === "page_view" ? normalizeAnalyticsSourceHost() : ""
+    });
+  }
+
   function openCarModal(car) {
     state.lastFocusedEl = document.activeElement;
+    state.activeModalCar = car ? { id: car.id, title: car.title + (car.year ? " (" + car.year + ")" : "") } : null;
     var rateUah = (config.rates && config.rates.usdToUah) || 41.5;
 
     state.modalGallery = getCarImages(car);
@@ -1858,10 +1987,19 @@
     document.documentElement.classList.add("is-modal-open");
     document.body.classList.add("is-modal-open");
     els.modalClose.focus({ preventScroll: true });
+
+    if (car && car.id) {
+      trackAnalytics({
+        eventType: "car_view",
+        carId: car.id,
+        carTitle: car.title + (car.year ? " (" + car.year + ")" : "")
+      });
+    }
   }
 
   function closeCarModal() {
     if (els.modal.hidden) return;
+    state.activeModalCar = null;
     closePhotoLightbox();
     stopModalMedia();
     els.modal.hidden = true;
@@ -2798,12 +2936,45 @@
       observer.observe(lotEl);
       observer.observe(calcEl);
     }
+
+    document.addEventListener("click", function (e) {
+      if (e.defaultPrevented) return;
+      var link = e.target && e.target.closest ? e.target.closest("a") : null;
+      if (!link) return;
+      var href = String(link.getAttribute("href") || "").trim();
+      var channel = "";
+      if (href.indexOf("tel:") === 0) {
+        if (link === els.headerPhone && els.headerPhoneOpt2 && !els.headerPhoneOpt2.hidden) {
+          return;
+        }
+        channel = /phone2|opt-2/i.test(link.id || "") ? "phone2" : "phone";
+      } else if (
+        /t\.me\/|telegram/i.test(href) ||
+        link.id === "header-telegram-link" ||
+        link.id === "mobile-telegram-link" ||
+        link.id === "modal-tg-btn" ||
+        link.id === "footer-tg-link" ||
+        link.id === "about-tg-link" ||
+        link.id === "send-calc-tg-btn"
+      ) {
+        channel = "telegram";
+      }
+      if (!channel) return;
+      var modalCar = els.modal && !els.modal.hidden ? state.activeModalCar : null;
+      trackAnalytics({
+        eventType: "contact_click",
+        contactChannel: channel,
+        carId: modalCar ? modalCar.id : "",
+        carTitle: modalCar ? modalCar.title : ""
+      });
+    });
   }
 
   function init() {
     cacheElements();
     var pageName = document.body && document.body.getAttribute("data-page");
     if (pageName) setActiveNav(pageName);
+    trackAnalytics({ eventType: "page_view" });
 
     hydrateContacts();
     if (hasLotDom()) initFilterOptions();

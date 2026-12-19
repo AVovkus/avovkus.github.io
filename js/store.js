@@ -10,6 +10,8 @@
   var LS_LOCAL_PASS = "lubeavto_local_pass_v1";
   var LS_FALLBACK_CARS = "lubeavto_cars_fallback_v1";
   var LS_FALLBACK_SETTINGS = "lubeavto_settings_fallback_v1";
+  var LS_ANALYTICS_IGNORE = "lubeavto_analytics_ignore_v1";
+  var analyticsRpcMissing = false;
 
   var FUEL_TO_TYPE = {
     "Бензин": "petrol",
@@ -632,6 +634,11 @@
           refreshToken: data.refresh_token
         };
         setSession(sess);
+        try {
+          if (typeof localStorage !== "undefined" && localStorage.getItem(LS_ANALYTICS_IGNORE) === null) {
+            localStorage.setItem(LS_ANALYTICS_IGNORE, "1");
+          }
+        } catch (e) {}
         return sess;
       });
     }
@@ -644,6 +651,11 @@
       }
       var sess = { mode: "local", email: "Менеджер (локальний режим)" };
       setSession(sess);
+      try {
+        if (typeof localStorage !== "undefined" && localStorage.getItem(LS_ANALYTICS_IGNORE) === null) {
+          localStorage.setItem(LS_ANALYTICS_IGNORE, "1");
+        }
+      } catch (e) {}
       resolve(sess);
     });
   }
@@ -1436,6 +1448,114 @@
     );
   }
 
+  function isAnalyticsSelfIgnored() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        var val = localStorage.getItem(LS_ANALYTICS_IGNORE);
+        if (val === "0") return false;
+        if (val === "1") return true;
+      }
+    } catch (e) {}
+    return Boolean(getSession());
+  }
+
+  function setAnalyticsSelfIgnored(ignored) {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(LS_ANALYTICS_IGNORE, ignored ? "1" : "0");
+      }
+    } catch (e) {}
+    return isAnalyticsSelfIgnored();
+  }
+
+  function isMissingAnalyticsRpcError(err) {
+    var code = String((err && err.code) || "");
+    var msg = String((err && err.message) || "").toLowerCase();
+    return (
+      code === "PGRST202" ||
+      msg.indexOf("could not find the function") !== -1 ||
+      msg.indexOf("site_analytics_events") !== -1 ||
+      msg.indexOf("404") !== -1
+    );
+  }
+
+  function trackSiteEvent(payload) {
+    if (analyticsRpcMissing || isAnalyticsSelfIgnored()) {
+      return Promise.resolve(false);
+    }
+    var sb = getSupabaseConfig();
+    if (!sb.configured || typeof fetch !== "function") {
+      return Promise.resolve(false);
+    }
+
+    var p = payload || {};
+    var body = {
+      p_event_type: String(p.eventType || ""),
+      p_page: String(p.page || ""),
+      p_car_id: String(p.carId || ""),
+      p_car_title: String(p.carTitle || ""),
+      p_contact_channel: String(p.contactChannel || ""),
+      p_visitor_id: String(p.visitorId || ""),
+      p_session_id: String(p.sessionId || ""),
+      p_device_type: String(p.deviceType || "desktop"),
+      p_source_host: String(p.sourceHost || "")
+    };
+
+    return fetch(sb.url + "/rest/v1/rpc/track_site_event", {
+      method: "POST",
+      keepalive: true,
+      headers: {
+        apikey: sb.anonKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body)
+    })
+      .then(function (res) {
+        if (!res.ok) {
+          if (res.status === 404) {
+            analyticsRpcMissing = true;
+          }
+          return false;
+        }
+        return true;
+      })
+      .catch(function () {
+        return false;
+      });
+  }
+
+  function loadSiteAnalytics(days) {
+    var sb = getSupabaseConfig();
+    if (!sb.configured) {
+      return Promise.reject(new Error("Статистика доступна лише при підключеному Supabase"));
+    }
+    var windowDays = Number(days) || 30;
+    return supabaseFetch("/rest/v1/rpc/admin_get_site_analytics", {
+      method: "POST",
+      useAuth: true,
+      body: JSON.stringify({ p_days: windowDays })
+    }).catch(function (err) {
+      if (isMissingAnalyticsRpcError(err)) {
+        var setupErr = new Error("У базі Supabase ще не створені таблиця та функції статистики");
+        setupErr.code = "ANALYTICS_NOT_SETUP";
+        throw setupErr;
+      }
+      throw err;
+    });
+  }
+
+  function resetSiteAnalytics() {
+    var sb = getSupabaseConfig();
+    if (!sb.configured) {
+      return Promise.reject(new Error("Статистика доступна лише при підключеному Supabase"));
+    }
+    return supabaseFetch("/rest/v1/rpc/admin_reset_site_analytics", {
+      method: "POST",
+      useAuth: true,
+      body: "{}"
+    });
+  }
+
   root.LubeAvtoStore = {
     getBaseConfig: getBaseConfig,
     getBaseCars: getBaseCars,
@@ -1461,6 +1581,11 @@
     cleanupOrphanedStorageFiles: cleanupOrphanedStorageFiles,
     syncNbuRatesNow: syncNbuRatesNow,
     importCarFromSource: importCarFromSource,
+    isAnalyticsSelfIgnored: isAnalyticsSelfIgnored,
+    setAnalyticsSelfIgnored: setAnalyticsSelfIgnored,
+    trackSiteEvent: trackSiteEvent,
+    loadSiteAnalytics: loadSiteAnalytics,
+    resetSiteAnalytics: resetSiteAnalytics,
     uploadMedia: uploadMedia,
     uploadPhoto: uploadMedia,
     buildExportDataJs: buildExportDataJs
