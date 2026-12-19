@@ -57,7 +57,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700;1,800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/styles.css?v=20261204a" />
+  <link rel="stylesheet" href="css/styles.css?v=20261219a" />
 </head>
 <body id="top" data-page="lot">
   <!-- Шапка сайту -->
@@ -75,7 +75,8 @@
 
       <nav class="main-nav" aria-label="Головна навігація">
         <a href="about.html" class="nav-link" data-nav="about">про нас</a>
-        <a href="index.html" class="nav-link is-active" data-nav="lot" aria-current="page">майданчик</a>
+        <a href="index.html" class="nav-link is-active" data-nav="lot" aria-current="page">авто на майданчику</a>
+        <a href="in-transit.html" class="nav-link" data-nav="transit">авто в дорозі</a>
         <a href="calculator.html" class="nav-link" data-nav="calculator">калькулятор</a>
       </nav>
 
@@ -120,7 +121,8 @@
     <!-- Мобільне меню -->
     <div class="mobile-menu" id="mobile-menu" hidden>
       <a href="about.html" class="mobile-menu__link" data-nav="about">про нас</a>
-      <a href="index.html" class="mobile-menu__link is-active" data-nav="lot" aria-current="page">майданчик</a>
+      <a href="index.html" class="mobile-menu__link is-active" data-nav="lot" aria-current="page">авто на майданчику</a>
+      <a href="in-transit.html" class="mobile-menu__link" data-nav="transit">авто в дорозі</a>
       <a href="calculator.html" class="mobile-menu__link" data-nav="calculator">калькулятор</a>
       <div class="mobile-menu__contacts">
         <a href="tel:+380677002300" id="mobile-phone-link" class="mobile-contact-pill">
@@ -149,7 +151,7 @@
         <div class="page-hero__inner">
           <div class="page-hero__content">
             <h1 class="page-hero__title" id="lot-hero-title">
-              Пропозиції на майданчику
+              Авто на майданчику
             </h1>
             <p class="page-hero__subtitle">
               Розмитнені автомобілі біля кордону з прозорою історією, живими відеооглядами та
@@ -203,13 +205,6 @@
                 <span class="filter-slot__label">Паливо</span>
                 <select id="filter-fuel" name="fuel" class="filter-slot__control">
                   <option value="all">Будь-яке</option>
-                </select>
-              </label>
-
-              <label class="filter-slot">
-                <span class="filter-slot__label">Статус</span>
-                <select id="filter-status" name="status" class="filter-slot__control">
-                  <option value="all">Усі статуси</option>
                 </select>
               </label>
 
@@ -337,6 +332,9 @@
             <button type="button" class="btn btn--primary" id="empty-reset-btn">
               Показати всі авто на майданчику
             </button>
+            <a href="in-transit.html" class="btn btn--outline">
+              Дивитись авто в дорозі
+            </a>
             <a href="calculator.html" class="btn btn--outline">
               Відкрити калькулятор
             </a>
@@ -392,7 +390,8 @@
         <h3 class="footer-title">Навігація</h3>
         <ul class="footer-links">
           <li><a href="about.html">Про нас</a></li>
-          <li><a href="index.html">Пропозиції на майданчику</a></li>
+          <li><a href="index.html">Авто на майданчику</a></li>
+          <li><a href="in-transit.html">Авто в дорозі</a></li>
           <li><a href="calculator.html">Калькулятор розмитнення</a></li>
           <li><a href="admin.html">Кабінет менеджера</a></li>
         </ul>
@@ -599,6 +598,6 @@
 
   <script defer src="js/data.js?v=20261204a"></script>
   <script defer src="js/store.js?v=20261204a"></script>
-  <script defer src="js/app.js?v=20261204a"></script>
+  <script defer src="js/app.js?v=20261219a"></script>
 </body>
 </html>
