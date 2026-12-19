@@ -35,7 +35,26 @@
     uploadingCount: 0,
     isSavingCar: false,
     editingOriginalPriceUsd: null,
-    editingOriginalOldPriceUsd: null
+    editingOriginalOldPriceUsd: null,
+    listFilters: {
+      brand: "all",
+      body: "all",
+      fuel: "all",
+      status: "all",
+      yearMin: 0,
+      yearMax: 0,
+      priceMin: 0,
+      priceMax: 0,
+      yearTouched: false,
+      priceTouched: false,
+      sort: "default"
+    },
+    listBounds: {
+      minYear: 2010,
+      maxYear: 2026,
+      minPrice: 0,
+      maxPrice: 50000
+    }
   };
 
   var els = {};
@@ -123,6 +142,25 @@
     els.carSubmitBtn = document.getElementById("car-submit-btn");
 
     els.carsSearch = document.getElementById("admin-cars-search");
+    els.filterBrand = document.getElementById("admin-filter-brand");
+    els.filterBody = document.getElementById("admin-filter-body");
+    els.filterFuel = document.getElementById("admin-filter-fuel");
+    els.filterStatus = document.getElementById("admin-filter-status");
+    els.filterYearSlot = document.getElementById("admin-filter-year-slot");
+    els.filterYearFrom = document.getElementById("admin-filter-year-from");
+    els.filterYearTo = document.getElementById("admin-filter-year-to");
+    els.filterYearFill = document.getElementById("admin-filter-year-fill");
+    els.filterYearMin = document.getElementById("admin-filter-year-min");
+    els.filterYearMax = document.getElementById("admin-filter-year-max");
+    els.filterPriceSlot = document.getElementById("admin-filter-price-slot");
+    els.filterPriceFrom = document.getElementById("admin-filter-price-from");
+    els.filterPriceTo = document.getElementById("admin-filter-price-to");
+    els.filterPriceFill = document.getElementById("admin-filter-price-fill");
+    els.filterPriceMin = document.getElementById("admin-filter-price-min");
+    els.filterPriceMax = document.getElementById("admin-filter-price-max");
+    els.filterSort = document.getElementById("admin-filter-sort");
+    els.carsCount = document.getElementById("admin-cars-count");
+    els.resetFiltersBtn = document.getElementById("admin-reset-filters-btn");
     els.carsList = document.getElementById("admin-cars-list");
 
     els.settingsForm = document.getElementById("settings-form");
@@ -675,10 +713,24 @@
     return store.saveSettings(nextPayload);
   }
 
+  var adminFilterSelects = [];
+
+  function closeAllAdminFilterSelects(exceptPopover) {
+    adminFilterSelects.forEach(function (cs) {
+      if (cs.popover === exceptPopover) return;
+      cs.popover.hidden = true;
+      cs.trigger.setAttribute("aria-expanded", "false");
+      if (cs.container) cs.container.classList.remove("is-dropdown-open");
+    });
+  }
+
   function closeAllAdminCombos(exceptCombo) {
     adminCombos.forEach(function (combo) {
       if (combo !== exceptCombo) combo.close();
     });
+    if (!exceptCombo) {
+      closeAllAdminFilterSelects(null);
+    }
   }
 
   function createAdminCombobox(opts) {
@@ -1231,20 +1283,526 @@
     els.carForm.scrollIntoView({ behavior: "smooth" });
   }
 
+  var FILTER_BODY_FALLBACK = {
+    passenger: "Легковий",
+    crossover: "Кросовер",
+    suv: "Позашляховик",
+    van: "Бус / Пікап",
+    moto: "Мотоцикл"
+  };
+
+  var CANONICAL_ADMIN_STATUSES = ["В наявності", "В дорозі", "Бронь", "Продано"];
+
+  function getAdminCarBodyLabel(car) {
+    var body = normalizeCatalogLabel(car && car.bodyType);
+    if (!body && car && car.vehicleType) {
+      body = FILTER_BODY_FALLBACK[car.vehicleType] || "";
+    }
+    return capitalizeFirstLetter(body);
+  }
+
+  function getAdminCarStatusLabel(car) {
+    return capitalizeFirstLetter(car && car.status);
+  }
+
+  function resetAdminSelectToAll(selectEl) {
+    if (!selectEl) return;
+    var opts = Array.prototype.slice.call(selectEl.options || []);
+    var allOpt = opts.length > 0 ? opts[0] : null;
+    selectEl.innerHTML = "";
+    if (allOpt) {
+      selectEl.appendChild(allOpt);
+    } else {
+      var opt = document.createElement("option");
+      opt.value = "all";
+      opt.textContent = "Усі";
+      selectEl.appendChild(opt);
+    }
+    selectEl.value = "all";
+  }
+
+  function populateAdminSelectFromMap(selectEl, labelMap, keys, prevValue) {
+    if (!selectEl) return "all";
+    keys.forEach(function (key) {
+      var opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = labelMap[key];
+      selectEl.appendChild(opt);
+    });
+    var next = labelMap[prevValue] ? prevValue : "all";
+    selectEl.value = next;
+    return next;
+  }
+
+  function computeAdminCatalogBounds() {
+    var list = Array.isArray(state.cars) ? state.cars : [];
+    if (list.length === 0) {
+      return { minYear: 2010, maxYear: 2026, minPrice: 0, maxPrice: 50000 };
+    }
+    var minY = Infinity;
+    var maxY = -Infinity;
+    var minP = Infinity;
+    var maxP = -Infinity;
+
+    list.forEach(function (car) {
+      var y = Number(car.year) || new Date().getFullYear();
+      var p = Number(car.priceUsd) || 0;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (p < minP) minP = p;
+      if (p > maxP) maxP = p;
+    });
+
+    minP = Math.floor(minP / 100) * 100;
+    maxP = Math.ceil(maxP / 100) * 100;
+    return { minYear: minY, maxYear: maxY, minPrice: minP, maxPrice: maxP };
+  }
+
+  function updateAdminSingleDualRange(minInput, maxInput, fillEl, fromNumEl, toNumEl, minVal, maxVal, minBound, maxBound) {
+    if (minInput) {
+      minInput.value = String(minVal);
+      minInput.style.zIndex =
+        maxBound > minBound && minVal >= maxBound - (maxBound - minBound) * 0.25 && minVal === maxVal
+          ? "4"
+          : "2";
+    }
+    if (maxInput) {
+      maxInput.value = String(maxVal);
+      maxInput.style.zIndex = "3";
+    }
+    if (fillEl) {
+      var span = maxBound - minBound;
+      var leftPct = span > 0 ? ((minVal - minBound) / span) * 100 : 0;
+      var rightPct = span > 0 ? ((maxVal - minBound) / span) * 100 : 100;
+      leftPct = Math.max(0, Math.min(100, leftPct));
+      rightPct = Math.max(leftPct, Math.min(100, rightPct));
+      fillEl.style.left = leftPct + "%";
+      fillEl.style.width = (rightPct - leftPct) + "%";
+    }
+    if (fromNumEl && document.activeElement !== fromNumEl) {
+      fromNumEl.value = String(minVal);
+    }
+    if (toNumEl && document.activeElement !== toNumEl) {
+      toNumEl.value = String(maxVal);
+    }
+  }
+
+  function updateAdminDualRangeUI() {
+    var b = state.listBounds;
+    var f = state.listFilters;
+    updateAdminSingleDualRange(
+      els.filterYearMin,
+      els.filterYearMax,
+      els.filterYearFill,
+      els.filterYearFrom,
+      els.filterYearTo,
+      f.yearMin,
+      f.yearMax,
+      b.minYear,
+      b.maxYear
+    );
+    updateAdminSingleDualRange(
+      els.filterPriceMin,
+      els.filterPriceMax,
+      els.filterPriceFill,
+      els.filterPriceFrom,
+      els.filterPriceTo,
+      f.priceMin,
+      f.priceMax,
+      b.minPrice,
+      b.maxPrice
+    );
+  }
+
+  function syncAdminFilterBounds() {
+    var b = computeAdminCatalogBounds();
+    state.listBounds = b;
+
+    if (els.filterYearMin && els.filterYearMax) {
+      els.filterYearMin.min = String(b.minYear);
+      els.filterYearMin.max = String(b.maxYear);
+      els.filterYearMin.step = "1";
+      els.filterYearMax.min = String(b.minYear);
+      els.filterYearMax.max = String(b.maxYear);
+      els.filterYearMax.step = "1";
+      var sameYear = b.minYear >= b.maxYear;
+      els.filterYearMin.disabled = sameYear;
+      els.filterYearMax.disabled = sameYear;
+      [els.filterYearFrom, els.filterYearTo].forEach(function (inp) {
+        if (!inp) return;
+        inp.min = String(b.minYear);
+        inp.max = String(b.maxYear);
+        inp.disabled = sameYear;
+      });
+    }
+
+    if (els.filterPriceMin && els.filterPriceMax) {
+      els.filterPriceMin.min = String(b.minPrice);
+      els.filterPriceMin.max = String(b.maxPrice);
+      els.filterPriceMin.step = "100";
+      els.filterPriceMax.min = String(b.minPrice);
+      els.filterPriceMax.max = String(b.maxPrice);
+      els.filterPriceMax.step = "100";
+      var samePrice = b.minPrice >= b.maxPrice;
+      els.filterPriceMin.disabled = samePrice;
+      els.filterPriceMax.disabled = samePrice;
+      [els.filterPriceFrom, els.filterPriceTo].forEach(function (inp) {
+        if (!inp) return;
+        inp.min = String(b.minPrice);
+        inp.max = String(b.maxPrice);
+        inp.disabled = samePrice;
+      });
+    }
+
+    if (!state.listFilters.yearTouched) {
+      state.listFilters.yearMin = b.minYear;
+      state.listFilters.yearMax = b.maxYear;
+    } else {
+      state.listFilters.yearMin = Math.max(b.minYear, Math.min(b.maxYear, state.listFilters.yearMin));
+      state.listFilters.yearMax = Math.max(state.listFilters.yearMin, Math.min(b.maxYear, state.listFilters.yearMax));
+    }
+
+    if (!state.listFilters.priceTouched) {
+      state.listFilters.priceMin = b.minPrice;
+      state.listFilters.priceMax = b.maxPrice;
+    } else {
+      state.listFilters.priceMin = Math.max(b.minPrice, Math.min(b.maxPrice, state.listFilters.priceMin));
+      state.listFilters.priceMax = Math.max(state.listFilters.priceMin, Math.min(b.maxPrice, state.listFilters.priceMax));
+    }
+
+    updateAdminDualRangeUI();
+  }
+
+  function initAdminFilterOptions() {
+    var prevBrand = String(els.filterBrand ? els.filterBrand.value || "all" : "all").toLowerCase();
+    var prevBody = String(els.filterBody ? els.filterBody.value || "all" : "all").toLowerCase();
+    var prevFuel = String(els.filterFuel ? els.filterFuel.value || "all" : "all").toLowerCase();
+    var prevStatus = String(els.filterStatus ? els.filterStatus.value || "all" : "all").toLowerCase();
+
+    resetAdminSelectToAll(els.filterBrand);
+    resetAdminSelectToAll(els.filterBody);
+    resetAdminSelectToAll(els.filterFuel);
+    resetAdminSelectToAll(els.filterStatus);
+
+    var brandMap = {};
+    var bodyMap = {};
+    var fuelMap = {};
+    var statusMap = {};
+
+    CANONICAL_ADMIN_STATUSES.forEach(function (st) {
+      statusMap[st.toLowerCase()] = st;
+    });
+
+    (Array.isArray(state.cars) ? state.cars : []).forEach(function (car) {
+      var rawBrand = normalizeCatalogLabel(car && car.brand);
+      var brandKey = rawBrand.toLowerCase();
+      if (brandKey && !brandMap[brandKey]) brandMap[brandKey] = rawBrand;
+
+      var bodyLabel = getAdminCarBodyLabel(car);
+      var bodyKey = bodyLabel.toLowerCase();
+      if (bodyKey && !bodyMap[bodyKey]) bodyMap[bodyKey] = bodyLabel;
+
+      var rawFuel = capitalizeFirstLetter(car && car.fuel);
+      var fuelKey = rawFuel.toLowerCase();
+      if (fuelKey && !fuelMap[fuelKey]) fuelMap[fuelKey] = rawFuel;
+
+      var statusLabel = getAdminCarStatusLabel(car);
+      var statusKey = statusLabel.toLowerCase();
+      if (statusKey && !statusMap[statusKey]) statusMap[statusKey] = statusLabel;
+    });
+
+    var sortUk = function (map) {
+      return Object.keys(map).sort(function (a, b) {
+        return map[a].localeCompare(map[b], "uk");
+      });
+    };
+
+    var canonicalStatusKeys = CANONICAL_ADMIN_STATUSES.map(function (st) {
+      return st.toLowerCase();
+    });
+    var extraStatusKeys = Object.keys(statusMap)
+      .filter(function (k) {
+        return canonicalStatusKeys.indexOf(k) === -1;
+      })
+      .sort(function (a, b) {
+        return statusMap[a].localeCompare(statusMap[b], "uk");
+      });
+
+    state.listFilters.brand = populateAdminSelectFromMap(els.filterBrand, brandMap, sortUk(brandMap), prevBrand);
+    state.listFilters.body = populateAdminSelectFromMap(els.filterBody, bodyMap, sortUk(bodyMap), prevBody);
+    state.listFilters.fuel = populateAdminSelectFromMap(els.filterFuel, fuelMap, sortUk(fuelMap), prevFuel);
+    state.listFilters.status = populateAdminSelectFromMap(
+      els.filterStatus,
+      statusMap,
+      canonicalStatusKeys.concat(extraStatusKeys),
+      prevStatus
+    );
+
+    syncAdminFilterBounds();
+  }
+
+  function createFilterArrowSvg() {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "la-combo-trigger__arrow");
+    svg.setAttribute("width", "12");
+    svg.setAttribute("height", "12");
+    svg.setAttribute("viewBox", "0 0 12 12");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("aria-hidden", "true");
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M8.5 2L3.5 6L8.5 10V2Z");
+    path.setAttribute("fill", "#FB6720");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function renderAdminFilterSelectOptions(cs) {
+    var currentVal = cs.select.value;
+    var opts = Array.prototype.slice.call(cs.select.options || cs.select.children || []);
+    cs.list.innerHTML = "";
+
+    opts.forEach(function (opt) {
+      var isSelected = opt.value === currentVal;
+      var li = document.createElement("li");
+      li.className = "la-combo-item" + (isSelected ? " is-selected" : "");
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(isSelected));
+
+      var nameEl = document.createElement("span");
+      nameEl.className = "la-combo-item__name";
+      nameEl.textContent = opt.textContent;
+      li.appendChild(nameEl);
+
+      if (isSelected) {
+        var check = document.createElement("span");
+        check.className = "la-combo-item__check";
+        check.textContent = "✓";
+        li.appendChild(check);
+      }
+
+      li.addEventListener("click", function (e) {
+        e.stopPropagation();
+        cs.select.value = opt.value;
+        cs.popover.hidden = true;
+        cs.trigger.setAttribute("aria-expanded", "false");
+        if (cs.container) cs.container.classList.remove("is-dropdown-open");
+        syncAdminFilterSelect(cs);
+        cs.select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+
+      cs.list.appendChild(li);
+    });
+  }
+
+  function syncAdminFilterSelect(cs) {
+    var opts = Array.prototype.slice.call(cs.select.options || cs.select.children || []);
+    var current = opts[0] || null;
+    for (var i = 0; i < opts.length; i++) {
+      if (opts[i].value === cs.select.value) {
+        current = opts[i];
+        break;
+      }
+    }
+    cs.triggerText.textContent = current ? current.textContent : "";
+    renderAdminFilterSelectOptions(cs);
+  }
+
+  function syncAllAdminFilterSelects() {
+    adminFilterSelects.forEach(syncAdminFilterSelect);
+  }
+
+  function enhanceAdminFilterSelect(selectEl) {
+    if (!selectEl || selectEl._adminFilterEnhanced || !selectEl.parentNode) return;
+    if (typeof document.createElementNS !== "function") return;
+
+    var container = selectEl.closest(".filter-slot") || selectEl.parentNode;
+    selectEl._adminFilterEnhanced = true;
+    selectEl.classList.add("la-native-select-hidden");
+    selectEl.tabIndex = -1;
+
+    var trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "la-combo-trigger la-combo-trigger--filter";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+
+    var triggerText = document.createElement("span");
+    triggerText.className = "la-combo-trigger__text";
+    trigger.appendChild(triggerText);
+    trigger.appendChild(createFilterArrowSvg());
+
+    selectEl.parentNode.insertBefore(trigger, selectEl.nextSibling);
+
+    var popover = document.createElement("div");
+    popover.className = "la-combo-popover";
+    popover.hidden = true;
+
+    var list = document.createElement("ul");
+    list.className = "la-combo-list";
+    list.setAttribute("role", "listbox");
+    popover.appendChild(list);
+
+    container.appendChild(popover);
+
+    var cs = {
+      select: selectEl,
+      container: container,
+      trigger: trigger,
+      triggerText: triggerText,
+      popover: popover,
+      list: list
+    };
+    adminFilterSelects.push(cs);
+
+    function openPopover() {
+      closeAllAdminCombos(null);
+      closeAllAdminFilterSelects(popover);
+      popover.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      container.classList.add("is-dropdown-open");
+      renderAdminFilterSelectOptions(cs);
+    }
+
+    function closePopover() {
+      popover.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      container.classList.remove("is-dropdown-open");
+    }
+
+    trigger.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (popover.hidden) openPopover();
+      else closePopover();
+    });
+
+    if (container && container.tagName === "LABEL") {
+      container.addEventListener("click", function (e) {
+        if (popover.contains(e.target) || trigger.contains(e.target)) return;
+        e.preventDefault();
+        if (popover.hidden) openPopover();
+        else closePopover();
+      });
+    }
+
+    selectEl.addEventListener("change", function () {
+      syncAdminFilterSelect(cs);
+    });
+
+    syncAdminFilterSelect(cs);
+  }
+
+  function initAdminFilterCustomSelects() {
+    [els.filterBrand, els.filterBody, els.filterFuel, els.filterStatus, els.filterSort].forEach(enhanceAdminFilterSelect);
+  }
+
+  function getFilteredAdminCars() {
+    var q = String(els.carsSearch ? els.carsSearch.value || "" : "").trim().toLowerCase();
+    var f = state.listFilters;
+    var brandFilter = String(f.brand || "all").trim().toLowerCase();
+    var bodyFilter = String(f.body || "all").trim().toLowerCase();
+    var fuelFilter = String(f.fuel || "all").trim().toLowerCase();
+    var statusFilter = String(f.status || "all").trim().toLowerCase();
+
+    var list = (Array.isArray(state.cars) ? state.cars : []).filter(function (c) {
+      if (q) {
+        var hay = [c.title, c.brand, c.model, c.status, getAdminCarBodyLabel(c), c.fuel, String(c.year)]
+          .join(" ")
+          .toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      if (brandFilter !== "all" && String(c.brand || "").trim().toLowerCase() !== brandFilter) return false;
+      if (bodyFilter !== "all" && getAdminCarBodyLabel(c).toLowerCase() !== bodyFilter) return false;
+      if (fuelFilter !== "all" && String(c.fuel || "").trim().toLowerCase() !== fuelFilter) return false;
+      if (statusFilter !== "all" && getAdminCarStatusLabel(c).toLowerCase() !== statusFilter) return false;
+      if (f.yearMin > 0 && Number(c.year) < f.yearMin) return false;
+      if (f.yearMax > 0 && Number(c.year) > f.yearMax) return false;
+      if (f.priceMin > 0 && Number(c.priceUsd) < f.priceMin) return false;
+      if (f.priceMax > 0 && Number(c.priceUsd) > f.priceMax) return false;
+      return true;
+    });
+
+    if (f.sort === "price-asc") {
+      list.sort(function (a, b) { return Number(a.priceUsd) - Number(b.priceUsd); });
+    } else if (f.sort === "price-desc") {
+      list.sort(function (a, b) { return Number(b.priceUsd) - Number(a.priceUsd); });
+    } else if (f.sort === "year-desc") {
+      list.sort(function (a, b) { return Number(b.year) - Number(a.year); });
+    } else if (f.sort === "mileage-asc") {
+      list.sort(function (a, b) { return Number(a.mileageThousandKm) - Number(b.mileageThousandKm); });
+    }
+
+    return list;
+  }
+
+  function updateAdminFilterHighlight(filteredCount) {
+    var b = state.listBounds;
+    var f = state.listFilters;
+    var yearActive = f.yearMin > b.minYear || f.yearMax < b.maxYear;
+    var priceActive = f.priceMin > b.minPrice || f.priceMax < b.maxPrice;
+    var searchActive = Boolean(String(els.carsSearch ? els.carsSearch.value || "" : "").trim());
+
+    var controls = [
+      { slot: els.filterBrand ? els.filterBrand.closest(".filter-slot") : null, active: f.brand !== "all" },
+      { slot: els.filterBody ? els.filterBody.closest(".filter-slot") : null, active: f.body !== "all" },
+      { slot: els.filterFuel ? els.filterFuel.closest(".filter-slot") : null, active: f.fuel !== "all" },
+      { slot: els.filterStatus ? els.filterStatus.closest(".filter-slot") : null, active: f.status !== "all" },
+      { slot: els.filterYearSlot, active: yearActive },
+      { slot: els.filterPriceSlot, active: priceActive },
+      { slot: els.filterSort ? els.filterSort.closest(".filter-slot") : null, active: f.sort !== "default" }
+    ];
+
+    var anyActive = searchActive;
+    controls.forEach(function (item) {
+      if (item.slot) item.slot.classList.toggle("is-filtered", item.active);
+      if (item.active) anyActive = true;
+    });
+
+    if (els.resetFiltersBtn) {
+      els.resetFiltersBtn.hidden = !anyActive;
+    }
+    if (els.carsCount) {
+      els.carsCount.textContent =
+        "Показано " + filteredCount + " із " + state.cars.length + " авто на майданчику";
+    }
+  }
+
+  function resetAdminFilters() {
+    state.listFilters = {
+      brand: "all",
+      body: "all",
+      fuel: "all",
+      status: "all",
+      yearMin: state.listBounds.minYear,
+      yearMax: state.listBounds.maxYear,
+      priceMin: state.listBounds.minPrice,
+      priceMax: state.listBounds.maxPrice,
+      yearTouched: false,
+      priceTouched: false,
+      sort: "default"
+    };
+    if (els.carsSearch) els.carsSearch.value = "";
+    if (els.filterBrand) els.filterBrand.value = "all";
+    if (els.filterBody) els.filterBody.value = "all";
+    if (els.filterFuel) els.filterFuel.value = "all";
+    if (els.filterStatus) els.filterStatus.value = "all";
+    if (els.filterSort) els.filterSort.value = "default";
+    updateAdminDualRangeUI();
+    syncAllAdminFilterSelects();
+    renderCarsList();
+  }
+
   function renderCarsList() {
-    var q = String(els.carsSearch.value || "").trim().toLowerCase();
     els.tabCarsCount.textContent = String(state.cars.length);
     els.carsList.innerHTML = "";
 
-    var filtered = state.cars.filter(function (c) {
-      if (!q) return true;
-      return [c.title, c.brand, c.model, c.status, String(c.year)].join(" ").toLowerCase().indexOf(q) !== -1;
-    });
+    var filtered = getFilteredAdminCars();
+    updateAdminFilterHighlight(filtered.length);
 
     if (filtered.length === 0) {
       var empty = document.createElement("p");
       empty.className = "panel-desc";
-      empty.textContent = "Авто не знайдено.";
+      empty.textContent = state.cars.length === 0 ? "Авто на майданчику ще немає." : "За обраними параметрами авто не знайдено.";
       els.carsList.appendChild(empty);
       return;
     }
@@ -1302,7 +1860,7 @@
 
       var statusSelect = document.createElement("select");
       statusSelect.className = "status-select";
-      ["В наявності", "В дорозі", "Бронь", "Продано"].forEach(function (st) {
+      CANONICAL_ADMIN_STATUSES.forEach(function (st) {
         var opt = document.createElement("option");
         opt.value = st;
         opt.textContent = st;
@@ -1396,6 +1954,8 @@
     return store.loadPublicState().then(function (data) {
       state.config = data.config;
       state.cars = data.cars;
+      initAdminFilterOptions();
+      syncAllAdminFilterSelects();
       renderCarsList();
       populateSettingsForm();
       adminCombos.forEach(function (combo) {
@@ -1713,7 +2273,166 @@
         });
     });
 
-    els.carsSearch.addEventListener("input", renderCarsList);
+    if (els.carsSearch) {
+      els.carsSearch.addEventListener("input", renderCarsList);
+    }
+
+    if (els.filterBrand) {
+      els.filterBrand.addEventListener("change", function (e) {
+        state.listFilters.brand = e.target.value;
+        renderCarsList();
+      });
+    }
+    if (els.filterBody) {
+      els.filterBody.addEventListener("change", function (e) {
+        state.listFilters.body = e.target.value;
+        renderCarsList();
+      });
+    }
+    if (els.filterFuel) {
+      els.filterFuel.addEventListener("change", function (e) {
+        state.listFilters.fuel = e.target.value;
+        renderCarsList();
+      });
+    }
+    if (els.filterStatus) {
+      els.filterStatus.addEventListener("change", function (e) {
+        state.listFilters.status = e.target.value;
+        renderCarsList();
+      });
+    }
+    if (els.filterSort) {
+      els.filterSort.addEventListener("change", function (e) {
+        state.listFilters.sort = e.target.value;
+        renderCarsList();
+      });
+    }
+
+    function bindAdminRangePair(cfg) {
+      function syncSlider(changedEnd) {
+        if (!cfg.sliderMin || !cfg.sliderMax) return;
+        var minVal = changedEnd === "min" ? Number(cfg.sliderMin.value) : cfg.getMin();
+        var maxVal = changedEnd === "max" ? Number(cfg.sliderMax.value) : cfg.getMax();
+        if (changedEnd === "min" && minVal > maxVal) minVal = maxVal;
+        if (changedEnd === "max" && maxVal < minVal) maxVal = minVal;
+        cfg.setMin(minVal);
+        cfg.setMax(maxVal);
+        cfg.markTouched();
+        updateAdminDualRangeUI();
+        if (cfg.numFrom) cfg.numFrom.value = String(cfg.getMin());
+        if (cfg.numTo) cfg.numTo.value = String(cfg.getMax());
+        renderCarsList();
+      }
+
+      function applyManual(side, isCommit) {
+        var inputEl = side === "from" ? cfg.numFrom : cfg.numTo;
+        if (!inputEl) return;
+        var minBound = cfg.getMinBound();
+        var maxBound = cfg.getMaxBound();
+        var rawText = String(inputEl.value || "").trim();
+
+        if (!rawText) {
+          if (!isCommit) return;
+          if (side === "from") cfg.setMin(minBound);
+          else cfg.setMax(maxBound);
+          cfg.markTouched();
+          inputEl.value = String(side === "from" ? cfg.getMin() : cfg.getMax());
+          updateAdminDualRangeUI();
+          renderCarsList();
+          return;
+        }
+
+        var parsed = Math.round(Number(rawText));
+        if (!Number.isFinite(parsed)) return;
+
+        if (!isCommit) {
+          if (parsed < minBound || parsed > maxBound) return;
+          if (side === "from") {
+            cfg.setMin(parsed);
+            if (parsed > cfg.getMax()) cfg.setMax(parsed);
+          } else {
+            cfg.setMax(parsed);
+            if (parsed < cfg.getMin()) cfg.setMin(parsed);
+          }
+          cfg.markTouched();
+          updateAdminDualRangeUI();
+          renderCarsList();
+          return;
+        }
+
+        var clamped = Math.max(minBound, Math.min(maxBound, parsed));
+        if (side === "from") {
+          cfg.setMin(clamped);
+          if (clamped > cfg.getMax()) cfg.setMax(clamped);
+        } else {
+          cfg.setMax(clamped);
+          if (clamped < cfg.getMin()) cfg.setMin(clamped);
+        }
+        cfg.markTouched();
+        if (cfg.numFrom) cfg.numFrom.value = String(cfg.getMin());
+        if (cfg.numTo) cfg.numTo.value = String(cfg.getMax());
+        updateAdminDualRangeUI();
+        renderCarsList();
+      }
+
+      if (cfg.sliderMin) {
+        cfg.sliderMin.addEventListener("input", function () { syncSlider("min"); });
+        cfg.sliderMin.addEventListener("change", function () { syncSlider("min"); });
+      }
+      if (cfg.sliderMax) {
+        cfg.sliderMax.addEventListener("input", function () { syncSlider("max"); });
+        cfg.sliderMax.addEventListener("change", function () { syncSlider("max"); });
+      }
+
+      [
+        { el: cfg.numFrom, side: "from" },
+        { el: cfg.numTo, side: "to" }
+      ].forEach(function (pair) {
+        if (!pair.el) return;
+        pair.el.addEventListener("input", function () { applyManual(pair.side, false); });
+        pair.el.addEventListener("change", function () { applyManual(pair.side, true); });
+        pair.el.addEventListener("blur", function () { applyManual(pair.side, true); });
+        pair.el.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            applyManual(pair.side, true);
+            pair.el.blur();
+          }
+        });
+      });
+    }
+
+    bindAdminRangePair({
+      sliderMin: els.filterYearMin,
+      sliderMax: els.filterYearMax,
+      numFrom: els.filterYearFrom,
+      numTo: els.filterYearTo,
+      getMinBound: function () { return state.listBounds.minYear; },
+      getMaxBound: function () { return state.listBounds.maxYear; },
+      getMin: function () { return state.listFilters.yearMin; },
+      getMax: function () { return state.listFilters.yearMax; },
+      setMin: function (v) { state.listFilters.yearMin = v; },
+      setMax: function (v) { state.listFilters.yearMax = v; },
+      markTouched: function () { state.listFilters.yearTouched = true; }
+    });
+
+    bindAdminRangePair({
+      sliderMin: els.filterPriceMin,
+      sliderMax: els.filterPriceMax,
+      numFrom: els.filterPriceFrom,
+      numTo: els.filterPriceTo,
+      getMinBound: function () { return state.listBounds.minPrice; },
+      getMaxBound: function () { return state.listBounds.maxPrice; },
+      getMin: function () { return state.listFilters.priceMin; },
+      getMax: function () { return state.listFilters.priceMax; },
+      setMin: function (v) { state.listFilters.priceMin = v; },
+      setMax: function (v) { state.listFilters.priceMax = v; },
+      markTouched: function () { state.listFilters.priceTouched = true; }
+    });
+
+    if (els.resetFiltersBtn) {
+      els.resetFiltersBtn.addEventListener("click", resetAdminFilters);
+    }
 
     els.settingsForm.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -1893,13 +2612,21 @@
   function init() {
     cacheElements();
     initVehicleComboboxes();
+    initAdminFilterCustomSelects();
     updateModeUi();
     resetCarForm();
     bindEvents();
 
     document.addEventListener("click", function (e) {
-      if (!e.target || !e.target.closest || !e.target.closest(".admin-combobox")) {
+      if (!e.target || !e.target.closest) {
         closeAllAdminCombos(null);
+        return;
+      }
+      if (!e.target.closest(".admin-combobox")) {
+        adminCombos.forEach(function (combo) { combo.close(); });
+      }
+      if (!e.target.closest(".filter-slot")) {
+        closeAllAdminFilterSelects(null);
       }
     });
 
