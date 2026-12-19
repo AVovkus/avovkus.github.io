@@ -87,6 +87,7 @@
     els.footerHours = document.getElementById("footer-hours");
     els.currentYear = document.getElementById("current-year");
 
+    els.siteHeader = document.getElementById("site-header");
     els.burgerBtn = document.getElementById("burger-btn");
     els.mobileMenu = document.getElementById("mobile-menu");
     els.navLinks = document.querySelectorAll("[data-nav]");
@@ -2696,6 +2697,7 @@
           return;
         }
         if (els.modal && !els.modal.hidden) closeCarModal();
+        if (els.mobileMenu && !els.mobileMenu.hidden) closeMobileMenu();
         closeAllDropdowns(null);
       } else if (els.lightbox && !els.lightbox.hidden) {
         if (e.key === "ArrowLeft") {
@@ -2730,22 +2732,54 @@
       }
     });
 
+    function openMobileMenu() {
+      if (!els.mobileMenu || !els.burgerBtn) return;
+      closeHeaderPhonePopover();
+      closeAllDropdowns(null);
+      els.burgerBtn.setAttribute("aria-expanded", "true");
+      els.burgerBtn.setAttribute("aria-label", "Закрити меню");
+      els.mobileMenu.hidden = false;
+      if (els.siteHeader) els.siteHeader.classList.add("is-menu-open");
+      document.documentElement.classList.add("is-menu-open");
+      document.body.classList.add("is-menu-open");
+    }
+
+    function closeMobileMenu() {
+      if (!els.mobileMenu || !els.burgerBtn) return;
+      els.burgerBtn.setAttribute("aria-expanded", "false");
+      els.burgerBtn.setAttribute("aria-label", "Відкрити меню");
+      els.mobileMenu.hidden = true;
+      if (els.siteHeader) els.siteHeader.classList.remove("is-menu-open");
+      document.documentElement.classList.remove("is-menu-open");
+      document.body.classList.remove("is-menu-open");
+    }
+
     if (els.burgerBtn && els.mobileMenu) {
       els.burgerBtn.addEventListener("click", function () {
-        closeHeaderPhonePopover();
-        var expanded = els.burgerBtn.getAttribute("aria-expanded") === "true";
-        els.burgerBtn.setAttribute("aria-expanded", String(!expanded));
-        els.mobileMenu.hidden = expanded;
+        if (els.mobileMenu.hidden) {
+          openMobileMenu();
+        } else {
+          closeMobileMenu();
+        }
+      });
+
+      els.mobileMenu.querySelectorAll("a").forEach(function (itemLink) {
+        itemLink.addEventListener("click", function () {
+          closeMobileMenu();
+        });
+      });
+
+      window.addEventListener("resize", function () {
+        if (window.innerWidth > 900 && els.mobileMenu && !els.mobileMenu.hidden) {
+          closeMobileMenu();
+        }
       });
     }
 
     els.navLinks.forEach(function (link) {
       link.addEventListener("click", function () {
         setActiveNav(link.getAttribute("data-nav"));
-        if (els.mobileMenu && !els.mobileMenu.hidden && els.burgerBtn) {
-          els.mobileMenu.hidden = true;
-          els.burgerBtn.setAttribute("aria-expanded", "false");
-        }
+        closeMobileMenu();
       });
     });
 

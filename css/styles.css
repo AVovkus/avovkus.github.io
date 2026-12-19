@@ -51,6 +51,13 @@ body.is-modal-open {
   overflow: hidden;
 }
 
+@media (max-width: 900px) {
+  html.is-menu-open,
+  body.is-menu-open {
+    overflow: hidden;
+  }
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -278,6 +285,7 @@ a {
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .burger-btn span {
@@ -286,16 +294,47 @@ a {
   width: 100%;
   background-color: #ffffff;
   border-radius: 2px;
-  transition: transform 0.2s ease, opacity 0.2s ease;
+  transform-origin: center;
+  transition: transform 0.22s ease, opacity 0.18s ease, background-color 0.2s ease;
+}
+
+.burger-btn[aria-expanded="true"] {
+  background: transparent;
+  border-color: transparent;
+}
+
+.burger-btn[aria-expanded="true"] span {
+  background-color: var(--brand-orange);
+}
+
+.burger-btn[aria-expanded="true"] span:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+
+.burger-btn[aria-expanded="true"] span:nth-child(2) {
+  opacity: 0;
+  transform: scaleX(0);
+}
+
+.burger-btn[aria-expanded="true"] span:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
 }
 
 .mobile-menu {
-  padding: 14px 20px 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  background-color: var(--bg-dark);
+  position: fixed;
+  top: clamp(56px, 4.2vw, 74px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 95;
+  padding: 18px clamp(16px, 4vw, 24px) max(24px, env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: #161618;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .mobile-menu[hidden] {
@@ -303,15 +342,22 @@ a {
 }
 
 .mobile-menu__link {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   text-decoration: none;
-  color: #ffffff;
-  font-size: 20px;
+  color: #f3f3f4;
+  font-size: 19px;
   font-weight: 700;
   font-style: italic;
-  padding: 6px 0 6px 12px;
+  padding: 13px 4px 13px 14px;
   border-left: 2px solid transparent;
   transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.mobile-menu__link:hover,
+.mobile-menu__link:focus-visible {
+  color: var(--brand-orange);
 }
 
 .mobile-menu__link.is-active {
@@ -320,21 +366,39 @@ a {
 }
 
 .mobile-menu__contacts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-  gap: 8px;
-  padding-top: 6px;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .mobile-contact-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
   text-align: center;
   text-decoration: none;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--brand-orange);
+  background-color: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(241, 95, 39, 0.85);
+  padding: 12px 16px;
+  border-radius: 10px;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.mobile-contact-pill:hover,
+.mobile-contact-pill:focus-visible,
+.mobile-contact-pill:active {
+  background-color: rgba(241, 95, 39, 0.14);
+  border-color: var(--brand-orange);
   color: #ffffff;
-  background-color: var(--accent-green);
-  padding: 10px 12px;
-  border-radius: 8px;
 }
 
 .mobile-contact-pill[hidden],
@@ -344,8 +408,17 @@ a {
 }
 
 .mobile-contact-pill--tg {
-  grid-column: 1 / -1;
+  color: #ffffff;
+  background-color: rgba(50, 143, 236, 0.12);
+  border-color: rgba(50, 143, 236, 0.82);
+}
+
+.mobile-contact-pill--tg:hover,
+.mobile-contact-pill--tg:focus-visible,
+.mobile-contact-pill--tg:active {
   background-color: var(--accent-telegram);
+  border-color: var(--accent-telegram);
+  color: #ffffff;
 }
 
 /* ========================
@@ -2439,6 +2512,15 @@ a {
 }
 
 @media (max-width: 900px) {
+  .site-header.is-menu-open {
+    background-color: #161618;
+    box-shadow: none;
+  }
+
+  .site-header.is-menu-open .header-actions .icon-btn {
+    display: none;
+  }
+
   .main-nav {
     display: none;
   }
