@@ -17,7 +17,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/admin.css?v=20261219a" />
+  <link rel="stylesheet" href="css/admin.css?v=20261219b" />
 </head>
 <body>
   <header class="admin-header">
@@ -372,6 +372,146 @@
                 />
               </div>
 
+              <div class="admin-filter-wrap">
+                <div class="filter-bar" id="admin-cars-filters" role="search" aria-label="Фільтри автомобілів у кабінеті">
+                  <label class="filter-slot">
+                    <span class="filter-slot__label">Марка</span>
+                    <select id="admin-filter-brand" name="brand" class="filter-slot__control">
+                      <option value="all">Усі марки</option>
+                    </select>
+                  </label>
+
+                  <label class="filter-slot">
+                    <span class="filter-slot__label">Кузов</span>
+                    <select id="admin-filter-body" name="body" class="filter-slot__control">
+                      <option value="all">Усі кузови</option>
+                    </select>
+                  </label>
+
+                  <label class="filter-slot">
+                    <span class="filter-slot__label">Паливо</span>
+                    <select id="admin-filter-fuel" name="fuel" class="filter-slot__control">
+                      <option value="all">Будь-яке</option>
+                    </select>
+                  </label>
+
+                  <label class="filter-slot">
+                    <span class="filter-slot__label">Статус</span>
+                    <select id="admin-filter-status" name="status" class="filter-slot__control">
+                      <option value="all">Усі статуси</option>
+                    </select>
+                  </label>
+
+                  <div class="filter-slot filter-slot--range filter-slot--year" id="admin-filter-year-slot">
+                    <div class="filter-range__head">
+                      <span class="filter-slot__label">Рік випуску</span>
+                      <div class="filter-range__inputs">
+                        <input
+                          type="number"
+                          id="admin-filter-year-from"
+                          class="filter-range__num"
+                          inputmode="numeric"
+                          step="1"
+                          aria-label="Рік випуску від (вручну)"
+                        />
+                        <span class="filter-range__dash" aria-hidden="true">—</span>
+                        <input
+                          type="number"
+                          id="admin-filter-year-to"
+                          class="filter-range__num"
+                          inputmode="numeric"
+                          step="1"
+                          aria-label="Рік випуску до (вручну)"
+                        />
+                      </div>
+                    </div>
+                    <div class="dual-range" id="admin-filter-year-range">
+                      <div class="dual-range__track" aria-hidden="true">
+                        <div class="dual-range__fill" id="admin-filter-year-fill"></div>
+                      </div>
+                      <input
+                        type="range"
+                        id="admin-filter-year-min"
+                        class="dual-range__input dual-range__input--min"
+                        aria-label="Рік випуску від"
+                      />
+                      <input
+                        type="range"
+                        id="admin-filter-year-max"
+                        class="dual-range__input dual-range__input--max"
+                        aria-label="Рік випуску до"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="filter-slot filter-slot--range filter-slot--price" id="admin-filter-price-slot">
+                    <div class="filter-range__head">
+                      <span class="filter-slot__label">Ціна ($)</span>
+                      <div class="filter-range__inputs">
+                        <label class="filter-range__box">
+                          <input
+                            type="number"
+                            id="admin-filter-price-from"
+                            class="filter-range__num filter-range__num--price"
+                            inputmode="numeric"
+                            step="1"
+                            aria-label="Ціна від, доларів (вручну)"
+                          />
+                          <span class="filter-range__unit" aria-hidden="true">$</span>
+                        </label>
+                        <span class="filter-range__dash" aria-hidden="true">—</span>
+                        <label class="filter-range__box">
+                          <input
+                            type="number"
+                            id="admin-filter-price-to"
+                            class="filter-range__num filter-range__num--price"
+                            inputmode="numeric"
+                            step="1"
+                            aria-label="Ціна до, доларів (вручну)"
+                          />
+                          <span class="filter-range__unit" aria-hidden="true">$</span>
+                        </label>
+                      </div>
+                    </div>
+                    <div class="dual-range" id="admin-filter-price-range">
+                      <div class="dual-range__track" aria-hidden="true">
+                        <div class="dual-range__fill" id="admin-filter-price-fill"></div>
+                      </div>
+                      <input
+                        type="range"
+                        id="admin-filter-price-min"
+                        class="dual-range__input dual-range__input--min"
+                        aria-label="Ціна від"
+                      />
+                      <input
+                        type="range"
+                        id="admin-filter-price-max"
+                        class="dual-range__input dual-range__input--max"
+                        aria-label="Ціна до"
+                      />
+                    </div>
+                  </div>
+
+                  <label class="filter-slot filter-slot--sort">
+                    <span class="filter-slot__label">Сортування</span>
+                    <select id="admin-filter-sort" name="sort" class="filter-slot__control">
+                      <option value="default">За замовчуванням</option>
+                      <option value="price-asc">Спочатку дешевші</option>
+                      <option value="price-desc">Спочатку дорожчі</option>
+                      <option value="year-desc">Спочатку новіші</option>
+                      <option value="mileage-asc">Менший пробіг</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="filter-meta">
+                  <p class="filter-meta__count" id="admin-cars-count" aria-live="polite"></p>
+                  <button type="button" class="filter-reset-btn" id="admin-reset-filters-btn" hidden>
+                    ✕ Скинути фільтри
+                  </button>
+                </div>
+              </div>
+
               <div class="admin-cars-list" id="admin-cars-list"></div>
             </div>
           </div>
@@ -530,6 +670,6 @@
   <script defer src="js/data.js?v=20261204a"></script>
   <script defer src="js/vehicles.js?v=20261128"></script>
   <script defer src="js/store.js?v=20261204a"></script>
-  <script defer src="js/admin.js?v=20261204-1"></script>
+  <script defer src="js/admin.js?v=20261219a"></script>
 </body>
 </html>
