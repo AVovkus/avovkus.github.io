@@ -13,7 +13,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/img/apple-touch-icon.png?v=20261219" />
   <script>
     (function () {
-      var path = (window.location.pathname || "").toLowerCase();
+      var rawPath = (window.location.pathname || "").toLowerCase();
+      var path = rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
       var search = window.location.search || "";
       var hash = window.location.hash || "";
       var target = null;

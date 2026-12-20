@@ -35,6 +35,20 @@ create table if not exists public.cars (
 
 alter table public.cars add column if not exists old_price_usd numeric default null;
 
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'cars_old_price_usd_nonneg_chk'
+  ) then
+    alter table public.cars
+      add constraint cars_old_price_usd_nonneg_chk
+      check (old_price_usd is null or old_price_usd >= 0) not valid;
+    alter table public.cars validate constraint cars_old_price_usd_nonneg_chk;
+  end if;
+exception when others then
+  null;
+end $$;
+
 create table if not exists public.site_settings (
   id text primary key,
   payload jsonb not null default '{}'::jsonb,
@@ -190,7 +204,12 @@ create policy "Admin delete car photos"
 -- =========================================================
 -- Автоматичне щоденне оновлення курсів валют (НБУ)
 -- =========================================================
-create extension if not exists pg_net with schema extensions;
+do $$
+begin
+  create extension if not exists pg_net with schema extensions;
+exception when others then
+  create extension if not exists pg_net;
+end $$;
 create extension if not exists pg_cron;
 
 create table if not exists private.nbu_sync_state (
@@ -307,6 +326,17 @@ begin
 
   begin
     v_arr := v_content::jsonb;
+    if jsonb_typeof(v_arr) <> 'array' then
+      raise exception 'Expected JSON array from NBU';
+    end if;
+
+    select
+      max(case when elem->>'cc' = 'USD' then (elem->>'rate')::numeric end),
+      max(case when elem->>'cc' = 'EUR' then (elem->>'rate')::numeric end),
+      max(case when elem->>'cc' = 'USD' then elem->>'exchangedate' end)
+    into v_usd, v_eur, v_date
+    from jsonb_array_elements(v_arr) as elem
+    where elem->>'cc' in ('USD', 'EUR');
   exception when others then
     update private.nbu_sync_state
     set last_applied_id = v_req_id,
@@ -315,14 +345,6 @@ begin
     where id = 1;
     return jsonb_build_object('status', 'error', 'error', 'Invalid JSON from NBU');
   end;
-
-  select
-    max(case when elem->>'cc' = 'USD' then (elem->>'rate')::numeric end),
-    max(case when elem->>'cc' = 'EUR' then (elem->>'rate')::numeric end),
-    max(case when elem->>'cc' = 'USD' then elem->>'exchangedate' end)
-  into v_usd, v_eur, v_date
-  from jsonb_array_elements(v_arr) as elem
-  where elem->>'cc' in ('USD', 'EUR');
 
   if v_usd is null or v_eur is null or v_usd < 10 or v_usd > 200 or v_eur < 10 or v_eur > 250 then
     update private.nbu_sync_state
@@ -494,6 +516,13 @@ create index if not exists site_analytics_events_car_idx
 create index if not exists site_analytics_events_session_recent_idx
   on private.site_analytics_events (session_id, event_type, occurred_at desc);
 
+create index if not exists site_analytics_events_occurred_at_idx
+  on private.site_analytics_events (occurred_at desc);
+
+create index if not exists site_analytics_events_session_page_idx
+  on private.site_analytics_events (kyiv_date desc, session_id, id asc)
+  where event_type = 'page_view';
+
 create or replace function public.track_site_event(
   p_event_type text,
   p_page text default '',
@@ -514,12 +543,13 @@ declare
   v_event_type text := lower(btrim(coalesce(p_event_type, '')));
   v_page text := left(lower(btrim(coalesce(p_page, ''))), 40);
   v_car_id text := left(btrim(coalesce(p_car_id, '')), 120);
-  v_car_title text := left(btrim(coalesce(p_car_title, '')), 160);
+  v_car_title text := left(btrim(regexp_replace(coalesce(p_car_title, ''), '[[:cntrl:]]+', '', 'g')), 160);
   v_channel text := left(lower(btrim(coalesce(p_contact_channel, ''))), 40);
   v_visitor text := left(btrim(coalesce(p_visitor_id, '')), 80);
   v_session text := left(btrim(coalesce(p_session_id, '')), 80);
   v_device text := lower(btrim(coalesce(p_device_type, 'desktop')));
-  v_source text := left(btrim(coalesce(p_source_host, '')), 100);
+  v_source text := left(btrim(regexp_replace(coalesce(p_source_host, ''), '[[:cntrl:]]+', '', 'g')), 80);
+  v_db_title text;
 begin
   if v_event_type not in ('page_view', 'car_view', 'contact_click') then
     return false;
@@ -537,8 +567,69 @@ begin
     v_device := 'desktop';
   end if;
 
-  if v_event_type = 'car_view' and v_car_id = '' then
+  if v_event_type = 'page_view' then
+    if v_page = '' then
+      v_page := 'lot';
+    end if;
+    if v_page not in ('lot', 'transit', 'about', 'calculator') then
+      return false;
+    end if;
+    v_car_id := '';
+    v_car_title := '';
+    v_channel := '';
+  else
+    if v_page not in ('', 'lot', 'transit', 'about', 'calculator') then
+      v_page := '';
+    end if;
+    v_source := '';
+  end if;
+
+  if v_event_type = 'contact_click' then
+    if v_channel = '' then
+      v_channel := 'phone';
+    end if;
+    if v_channel not in ('phone', 'phone2', 'telegram') then
+      return false;
+    end if;
+  else
+    v_channel := '';
+  end if;
+
+  if v_car_id <> '' and v_car_id !~ '^[A-Za-z0-9._-]+$' then
     return false;
+  end if;
+
+  if v_event_type = 'car_view' then
+    if v_car_id = '' then
+      return false;
+    end if;
+    if exists (select 1 from public.cars limit 1) then
+      select coalesce(nullif(btrim(c.title), ''), v_car_title)
+        into v_db_title
+      from public.cars c
+      where c.id = v_car_id;
+      if not found then
+        return false;
+      end if;
+      v_car_title := left(v_db_title, 160);
+    end if;
+  elsif v_event_type = 'contact_click' and v_car_id <> '' then
+    if exists (select 1 from public.cars limit 1) then
+      select coalesce(nullif(btrim(c.title), ''), v_car_title)
+        into v_db_title
+      from public.cars c
+      where c.id = v_car_id;
+      if not found then
+        v_car_id := '';
+        v_car_title := '';
+      else
+        v_car_title := left(v_db_title, 160);
+      end if;
+    end if;
+  end if;
+
+  if v_source <> '' and v_source !~ '^[A-Za-z0-9А-Яа-яІіЇїЄєҐґ ._-]{1,80}$' then
+    v_source := '';
   end if;
 
   if exists (
@@ -556,10 +647,26 @@ begin
 
   if (
     select count(*)
-    from private.site_analytics_events e
-    where e.session_id = v_session
-      and e.occurred_at >= now() - interval '1 hour'
+    from (
+      select 1
+      from private.site_analytics_events e
+      where e.session_id = v_session
+        and e.occurred_at >= now() - interval '1 hour'
+      limit 120
+    ) s
   ) >= 120 then
+    return false;
+  end if;
+
+  if (
+    select count(*)
+    from (
+      select 1
+      from private.site_analytics_events e
+      where e.occurred_at >= now() - interval '1 hour'
+      limit 3000
+    ) g
+  ) >= 3000 then
     return false;
   end if;
 
@@ -757,6 +864,19 @@ begin
     group by device_type
   ) sub;
 
+  with period_sessions as (
+    select
+      session_id,
+      min(visitor_id) as visitor_id,
+      coalesce(
+        (array_agg(source_host order by id asc) filter (where source_host <> ''))[1],
+        'Прямий перехід'
+      ) as source_name
+    from private.site_analytics_events
+    where kyiv_date >= v_since
+      and event_type = 'page_view'
+    group by session_id
+  )
   select coalesce(jsonb_agg(
     jsonb_build_object(
       'source', sub.source_name,
@@ -767,13 +887,11 @@ begin
   into v_sources
   from (
     select
-      case when source_host = '' then 'Прямий перехід' else source_host end as source_name,
+      source_name,
       count(distinct visitor_id) as visitors,
-      count(distinct session_id) as sessions
-    from private.site_analytics_events
-    where kyiv_date >= v_since
-      and event_type = 'page_view'
-    group by case when source_host = '' then 'Прямий перехід' else source_host end
+      count(*) as sessions
+    from period_sessions
+    group by source_name
     order by sessions desc, visitors desc
     limit 8
   ) sub;
@@ -900,5 +1018,45 @@ grant execute on function public.admin_get_car_view_counts() to authenticated;
 
 revoke all on function public.admin_reset_site_analytics() from public, anon;
 grant execute on function public.admin_reset_site_analytics() to authenticated;
+
+create or replace function private.cleanup_old_analytics_events(p_keep_days integer default 365)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_keep integer := greatest(30, least(coalesce(p_keep_days, 365), 3650));
+  v_deleted bigint := 0;
+begin
+  if current_user <> 'postgres' and not private.is_lube_admin() then
+    raise exception 'Access denied' using errcode = '42501';
+  end if;
+
+  delete from private.site_analytics_events
+  where occurred_at < now() - make_interval(days => v_keep);
+
+  get diagnostics v_deleted = row_count;
+  return v_deleted;
+end;
+$$;
+
+revoke all on function private.cleanup_old_analytics_events(integer) from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_namespace where nspname = 'cron') then
+    if exists (select 1 from cron.job where jobname = 'lubeavto_cleanup_analytics') then
+      perform cron.unschedule('lubeavto_cleanup_analytics');
+    end if;
+    perform cron.schedule(
+      'lubeavto_cleanup_analytics',
+      '25 3 * * *',
+      $cron$select private.cleanup_old_analytics_events(365);$cron$
+    );
+  end if;
+exception when others then
+  null;
+end $$;
 
 notify pgrst, 'reload schema';

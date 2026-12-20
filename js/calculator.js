@@ -177,7 +177,8 @@
    */
   function getAgeFactor(yearValue, referenceYear) {
     if (yearValue === "2009" || String(yearValue) === "2009 і старше") return 16;
-    var refYear = clampNumber(referenceYear, 2020, 2100, 2026);
+    var fallbackRef = Math.max(2026, new Date().getFullYear());
+    var refYear = clampNumber(referenceYear, 2020, 2100, fallbackRef);
     var yr = clampNumber(Math.round(Number(yearValue) || 2019), 1980, refYear + 1, 2019);
     var age = refYear - yr - 1;
     if (age < 1) return 1;

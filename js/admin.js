@@ -220,6 +220,8 @@
     els.syncCloudBtn = document.getElementById("sync-cloud-btn");
     els.cleanupStorageBtn = document.getElementById("cleanup-storage-btn");
     els.cloudStatusText = document.getElementById("cloud-status-text");
+    els.cloudErrorBanner = document.getElementById("admin-cloud-error-banner");
+    els.retryCloudBtn = document.getElementById("admin-retry-cloud-btn");
     els.toast = document.getElementById("admin-toast");
   }
 
@@ -242,7 +244,7 @@
   }
 
   function handleActionError(prefix, err) {
-    if (err && err.code === "AUTH_EXPIRED") {
+    if (err && (err.code === "AUTH_EXPIRED" || err.code === "ACCESS_DENIED")) {
       showLogin();
       showToast(err.message);
       return;
@@ -392,7 +394,10 @@
 
       if (videoItem && !ytThumb) {
         var videoEl = document.createElement("video");
-        videoEl.src = src;
+        videoEl.src =
+          src.indexOf("#") === -1 && src.indexOf("data:") !== 0 && src.indexOf("blob:") !== 0
+            ? src + "#t=0.001"
+            : src;
         videoEl.muted = true;
         videoEl.playsInline = true;
         videoEl.preload = "metadata";
@@ -438,6 +443,8 @@
       delBtn.type = "button";
       delBtn.className = "thumb-btn thumb-btn--del";
       delBtn.textContent = "✕";
+      delBtn.title = "Видалити медіа";
+      delBtn.setAttribute("aria-label", "Видалити " + (videoItem ? "відео " : "фото ") + (idx + 1));
       delBtn.addEventListener("click", function (e) {
         if (e && e.stopPropagation) e.stopPropagation();
         state.photos.splice(idx, 1);
@@ -1182,7 +1189,6 @@
     if (importedPhotos.length > 0) {
       var canReplacePhotos =
         state.photos.length === 0 ||
-        !els.carId.value ||
         window.confirm("Замінити поточні фото завантаженими з оголошення (" + importedPhotos.length + " шт.)?");
       if (canReplacePhotos) {
         state.photos = importedPhotos.slice();
@@ -1258,7 +1264,11 @@
       els.carBodyType.value = "";
     }
     closeAllAdminCombos(null);
-    els.carYear.value = String(new Date().getFullYear() - 5);
+    var curYear = new Date().getFullYear();
+    if (els.carYear) {
+      els.carYear.max = String(Math.max(2027, curYear + 1));
+      els.carYear.value = String(curYear - 5);
+    }
     els.carMileage.value = "150";
     if (els.carOldPrice) els.carOldPrice.value = "";
     state.editingOriginalPriceUsd = null;
@@ -1377,8 +1387,9 @@
 
   function computeAdminCatalogBounds() {
     var list = Array.isArray(state.cars) ? state.cars : [];
+    var fallbackMaxYear = Math.max(2026, new Date().getFullYear() + 1);
     if (list.length === 0) {
-      return { minYear: 2010, maxYear: 2026, minPrice: 0, maxPrice: 50000 };
+      return { minYear: 2010, maxYear: fallbackMaxYear, minPrice: 0, maxPrice: 50000 };
     }
     var minY = Infinity;
     var maxY = -Infinity;
@@ -1400,16 +1411,16 @@
   }
 
   function updateAdminSingleDualRange(minInput, maxInput, fillEl, fromNumEl, toNumEl, minVal, maxVal, minBound, maxBound) {
+    var minOnTop =
+      maxBound > minBound &&
+      (minVal >= maxBound || (minVal === maxVal && minVal - minBound > (maxBound - minBound) * 0.5));
     if (minInput) {
       minInput.value = String(minVal);
-      minInput.style.zIndex =
-        maxBound > minBound && minVal >= maxBound - (maxBound - minBound) * 0.25 && minVal === maxVal
-          ? "4"
-          : "2";
+      minInput.style.zIndex = minOnTop ? "4" : "2";
     }
     if (maxInput) {
       maxInput.value = String(maxVal);
-      maxInput.style.zIndex = "3";
+      maxInput.style.zIndex = minOnTop ? "3" : "4";
     }
     if (fillEl) {
       var span = maxBound - minBound;
@@ -1480,10 +1491,10 @@
     if (els.filterPriceMin && els.filterPriceMax) {
       els.filterPriceMin.min = String(b.minPrice);
       els.filterPriceMin.max = String(b.maxPrice);
-      els.filterPriceMin.step = "100";
+      els.filterPriceMin.step = "1";
       els.filterPriceMax.min = String(b.minPrice);
       els.filterPriceMax.max = String(b.maxPrice);
-      els.filterPriceMax.step = "100";
+      els.filterPriceMax.step = "1";
       var samePrice = b.minPrice >= b.maxPrice;
       els.filterPriceMin.disabled = samePrice;
       els.filterPriceMax.disabled = samePrice;
@@ -1606,6 +1617,7 @@
       var isSelected = opt.value === currentVal;
       var li = document.createElement("li");
       li.className = "la-combo-item" + (isSelected ? " is-selected" : "");
+      li.tabIndex = -1;
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", String(isSelected));
 
@@ -1644,7 +1656,11 @@
         break;
       }
     }
-    cs.triggerText.textContent = current ? current.textContent : "";
+    var currentLabel = current ? String(current.textContent || "").trim() : "";
+    cs.triggerText.textContent = currentLabel;
+    if (cs.labelText) {
+      cs.trigger.setAttribute("aria-label", cs.labelText + (currentLabel ? ": " + currentLabel : ""));
+    }
     renderAdminFilterSelectOptions(cs);
   }
 
@@ -1657,15 +1673,24 @@
     if (typeof document.createElementNS !== "function") return;
 
     var container = selectEl.closest(".filter-slot") || selectEl.parentNode;
+    var labelEl =
+      container && typeof container.querySelector === "function"
+        ? container.querySelector(".filter-slot__label")
+        : null;
+    var labelText = labelEl ? String(labelEl.textContent || "").trim() : "";
+    var listId = (selectEl.id || "admin-combo-" + (adminFilterSelects.length + 1)) + "-listbox";
+
     selectEl._adminFilterEnhanced = true;
     selectEl.classList.add("la-native-select-hidden");
     selectEl.tabIndex = -1;
+    selectEl.setAttribute("aria-hidden", "true");
 
     var trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "la-combo-trigger la-combo-trigger--filter";
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-controls", listId);
 
     var triggerText = document.createElement("span");
     triggerText.className = "la-combo-trigger__text";
@@ -1680,7 +1705,9 @@
 
     var list = document.createElement("ul");
     list.className = "la-combo-list";
+    list.id = listId;
     list.setAttribute("role", "listbox");
+    if (labelText) list.setAttribute("aria-label", labelText);
     popover.appendChild(list);
 
     container.appendChild(popover);
@@ -1691,30 +1718,77 @@
       trigger: trigger,
       triggerText: triggerText,
       popover: popover,
-      list: list
+      list: list,
+      labelText: labelText
     };
     adminFilterSelects.push(cs);
 
-    function openPopover() {
+    function focusOptionAt(targetIndex) {
+      var items = Array.prototype.slice.call(list.querySelectorAll(".la-combo-item"));
+      if (items.length === 0) return;
+      var clampedIdx = Math.max(0, Math.min(items.length - 1, targetIndex));
+      items[clampedIdx].focus();
+    }
+
+    function openPopover(focusKeyboardOption) {
       closeAllAdminCombos(null);
       closeAllAdminFilterSelects(popover);
       popover.hidden = false;
       trigger.setAttribute("aria-expanded", "true");
       container.classList.add("is-dropdown-open");
       renderAdminFilterSelectOptions(cs);
+      if (focusKeyboardOption) {
+        var items = Array.prototype.slice.call(list.querySelectorAll(".la-combo-item"));
+        var selectedIdx = 0;
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].classList.contains("is-selected")) {
+            selectedIdx = i;
+            break;
+          }
+        }
+        if (items[selectedIdx]) items[selectedIdx].focus();
+      }
     }
 
-    function closePopover() {
+    function closePopover(restoreFocus) {
       popover.hidden = true;
       trigger.setAttribute("aria-expanded", "false");
       container.classList.remove("is-dropdown-open");
+      if (restoreFocus) trigger.focus();
     }
 
     trigger.addEventListener("click", function (e) {
       e.preventDefault();
       e.stopPropagation();
-      if (popover.hidden) openPopover();
-      else closePopover();
+      if (popover.hidden) openPopover(false);
+      else closePopover(false);
+    });
+
+    trigger.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        openPopover(true);
+      }
+    });
+
+    popover.addEventListener("keydown", function (e) {
+      var items = Array.prototype.slice.call(list.querySelectorAll(".la-combo-item"));
+      var curIdx = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        focusOptionAt(curIdx < 0 ? 0 : curIdx + 1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        focusOptionAt(curIdx <= 0 ? 0 : curIdx - 1);
+      } else if ((e.key === "Enter" || e.key === " ") && curIdx >= 0) {
+        e.preventDefault();
+        items[curIdx].click();
+        trigger.focus();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closePopover(true);
+      }
     });
 
     if (container && container.tagName === "LABEL") {
@@ -1756,10 +1830,10 @@
       if (bodyFilter !== "all" && getAdminCarBodyLabel(c).toLowerCase() !== bodyFilter) return false;
       if (fuelFilter !== "all" && String(c.fuel || "").trim().toLowerCase() !== fuelFilter) return false;
       if (statusFilter !== "all" && getAdminCarStatusLabel(c).toLowerCase() !== statusFilter) return false;
-      if (f.yearMin > 0 && Number(c.year) < f.yearMin) return false;
-      if (f.yearMax > 0 && Number(c.year) > f.yearMax) return false;
-      if (f.priceMin > 0 && Number(c.priceUsd) < f.priceMin) return false;
-      if (f.priceMax > 0 && Number(c.priceUsd) > f.priceMax) return false;
+      if ((f.yearTouched || f.yearMin > state.listBounds.minYear) && Number(c.year) < f.yearMin) return false;
+      if ((f.yearTouched || f.yearMax < state.listBounds.maxYear) && Number(c.year) > f.yearMax) return false;
+      if ((f.priceTouched || f.priceMin > state.listBounds.minPrice) && Number(c.priceUsd) < f.priceMin) return false;
+      if ((f.priceTouched || f.priceMax < state.listBounds.maxPrice) && Number(c.priceUsd) > f.priceMax) return false;
       return true;
     });
 
@@ -1952,6 +2026,7 @@
 
       var statusSelect = document.createElement("select");
       statusSelect.className = "status-select";
+      statusSelect.setAttribute("aria-label", "Статус авто " + car.title);
       CANONICAL_ADMIN_STATUSES.forEach(function (st) {
         var opt = document.createElement("option");
         opt.value = st;
@@ -1960,6 +2035,13 @@
         statusSelect.appendChild(opt);
       });
       statusSelect.addEventListener("change", function () {
+        var prevStatusVal = car.status || "В наявності";
+        if (state.cloudError) {
+          statusSelect.value = prevStatusVal;
+          showToast("Немає зв'язку з хмарою Supabase — спочатку відновіть з'єднання");
+          return;
+        }
+        statusSelect.disabled = true;
         var updated = Object.assign({}, car, { status: statusSelect.value });
         store
           .upsertCar(updated, state.cars)
@@ -1970,6 +2052,8 @@
             showToast("Статус оновлено");
           })
           .catch(function (err) {
+            statusSelect.value = prevStatusVal;
+            statusSelect.disabled = false;
             handleActionError("Помилка: ", err);
           });
       });
@@ -1990,6 +2074,10 @@
       delBtn.className = "btn btn--danger-outline btn--sm";
       delBtn.textContent = "Видалити";
       delBtn.addEventListener("click", function () {
+        if (state.cloudError) {
+          showToast("Немає зв'язку з хмарою Supabase — спочатку відновіть з'єднання");
+          return;
+        }
         if (!window.confirm("Видалити " + car.title + " з майданчика?")) return;
         store
           .deleteCar(car.id, state.cars)
@@ -2066,6 +2154,10 @@
     return store.loadPublicState().then(function (data) {
       state.config = data.config;
       state.cars = data.cars;
+      state.cloudError = Boolean(data.cloudError);
+      if (els.cloudErrorBanner) {
+        els.cloudErrorBanner.hidden = !state.cloudError;
+      }
       initAdminFilterOptions();
       syncAllAdminFilterSelects();
       renderCarsList();
@@ -2077,10 +2169,15 @@
       var sb = store.getSupabaseConfig();
       if (sb.configured) {
         if (els.syncCloudBtn) {
-          els.syncCloudBtn.hidden = Boolean(data.hasCloudRows);
+          els.syncCloudBtn.hidden = Boolean(data.hasCloudRows || data.cloudError);
         }
         if (els.cloudStatusText) {
-          if (data.hasCloudRows) {
+          if (data.cloudError) {
+            els.cloudStatusText.textContent =
+              "Тимчасово не вдалося з'єднатися з Supabase (" +
+              sb.url +
+              "). Перевірте інтернет та оновіть сторінку.";
+          } else if (data.hasCloudRows) {
             els.cloudStatusText.textContent =
               "Підключено Supabase (" +
               sb.url +
@@ -2449,10 +2546,13 @@
     }
     refreshState().then(function () {
       var sb = store.getSupabaseConfig();
-      if (sb.configured && !autoOrphanCleanupDone && store.cleanupOrphanedStorageFiles) {
+      if (sb.configured && !state.cloudError && !autoOrphanCleanupDone && store.cleanupOrphanedStorageFiles) {
         autoOrphanCleanupDone = true;
         store
-          .cleanupOrphanedStorageFiles({ minAgeMs: 120000 })
+          .cleanupOrphanedStorageFiles({
+            minAgeMs: 24 * 60 * 60 * 1000,
+            excludeUrls: state.photos
+          })
           .then(function (res) {
             if (res && res.deleted > 0) {
               showToast(
@@ -2595,7 +2695,7 @@
     }
 
     function copyAnalyticsSqlToClipboard() {
-      fetch("supabase-analytics.sql?v=20261219e", { cache: "no-store" })
+      fetch("supabase-analytics.sql?v=20261220b", { cache: "no-store" })
         .then(function (res) {
           if (!res.ok) throw new Error("HTTP " + res.status);
           return res.text();
@@ -2644,6 +2744,23 @@
       });
     }
 
+    if (els.retryCloudBtn) {
+      els.retryCloudBtn.addEventListener("click", function () {
+        els.retryCloudBtn.disabled = true;
+        refreshState()
+          .then(function () {
+            if (!state.cloudError) showToast("З'єднання з хмарою відновлено");
+            else showToast("Хмара Supabase поки не відповідає");
+          })
+          .catch(function (err) {
+            handleActionError("Помилка: ", err);
+          })
+          .then(function () {
+            els.retryCloudBtn.disabled = false;
+          });
+      });
+    }
+
     els.carPhotosInput.addEventListener("change", function (e) {
       var files = Array.prototype.slice.call(e.target.files || []);
       if (files.length === 0) return;
@@ -2665,7 +2782,6 @@
         .then(function (urls) {
           state.photos = state.photos.concat(urls);
           renderPhotoPreviews();
-          els.carPhotosInput.value = "";
           showToast(
             hasMovFile
               ? "Додано файлів: " + urls.length + " (порада: формат .mp4 краще сумісний із браузерами, ніж .mov)"
@@ -2676,17 +2792,36 @@
           handleActionError("Помилка медіа: ", err);
         })
         .then(function () {
+          els.carPhotosInput.value = "";
           state.uploadingCount = Math.max(0, state.uploadingCount - files.length);
           updateSubmitBtnState();
         });
     });
 
-    els.addPhotoUrlBtn.addEventListener("click", function () {
+    function addMediaUrlFromInput() {
       var url = String(els.carPhotoUrl.value || "").trim();
       if (!url) return;
+      if (!/^https:\/\/[^\s"'<>]+$/i.test(url) && !/^assets\/[A-Za-z0-9._/-]+$/.test(url)) {
+        showToast("Вставте захищене посилання https://... на фото, відео або YouTube");
+        els.carPhotoUrl.focus();
+        return;
+      }
+      if (state.photos.indexOf(url) !== -1) {
+        showToast("Це медіа-посилання вже додано");
+        els.carPhotoUrl.value = "";
+        return;
+      }
       state.photos.push(url);
       els.carPhotoUrl.value = "";
       renderPhotoPreviews();
+    }
+
+    els.addPhotoUrlBtn.addEventListener("click", addMediaUrlFromInput);
+    els.carPhotoUrl.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addMediaUrlFromInput();
+      }
     });
 
     els.carFormCancel.addEventListener("click", resetCarForm);
@@ -2706,6 +2841,10 @@
 
     els.carForm.addEventListener("submit", function (e) {
       e.preventDefault();
+      if (state.cloudError) {
+        showToast("Немає зв'язку з хмарою Supabase — спочатку відновіть з'єднання");
+        return;
+      }
       if (state.uploadingCount > 0) {
         showToast("Зачекайте завершення завантаження фото/відео");
         return;
@@ -2777,11 +2916,11 @@
         nextSortOrder = minSort - 1;
       }
 
-      var id =
-        editingId ||
-        (brand + "-" + model + "-" + els.carYear.value + "-" + Date.now().toString(36))
-          .toLowerCase()
-          .replace(/[^a-z0-9-]+/g, "-");
+      var rawSlug = (brand + "-" + model + "-" + els.carYear.value)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      var id = editingId || ((rawSlug || "car") + "-" + Date.now().toString(36));
 
       var pricing = resolveCarPricing();
       var carPayload = {
@@ -2935,6 +3074,45 @@
         if (cfg.numTo) cfg.numTo.value = String(cfg.getMax());
         updateAdminDualRangeUI();
         renderCarsList();
+      }
+
+      if (cfg.sliderMin && cfg.sliderMax && cfg.sliderMin.parentNode) {
+        var rangeWrap = cfg.sliderMin.parentNode;
+        function prioritizeClosestAdminThumb(clientX) {
+          if (!Number.isFinite(clientX)) return;
+          var rect = rangeWrap.getBoundingClientRect();
+          if (!rect || rect.width <= 0) return;
+          var minBound = cfg.getMinBound();
+          var maxBound = cfg.getMaxBound();
+          var span = maxBound - minBound;
+          if (span <= 0) return;
+          var ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+          var pointerVal = minBound + ratio * span;
+          var curMin = cfg.getMin();
+          var curMax = cfg.getMax();
+          var pickMin;
+          if (curMin === curMax) {
+            pickMin = pointerVal < curMin || (pointerVal === curMin && curMin >= maxBound);
+          } else {
+            pickMin = Math.abs(pointerVal - curMin) <= Math.abs(pointerVal - curMax);
+          }
+          cfg.sliderMin.style.zIndex = pickMin ? "4" : "2";
+          cfg.sliderMax.style.zIndex = pickMin ? "3" : "4";
+        }
+
+        rangeWrap.addEventListener("mousemove", function (e) {
+          if (e.buttons) return;
+          prioritizeClosestAdminThumb(e.clientX);
+        });
+        rangeWrap.addEventListener(
+          "touchstart",
+          function (e) {
+            if (e.touches && e.touches.length === 1) {
+              prioritizeClosestAdminThumb(e.touches[0].clientX);
+            }
+          },
+          { passive: true }
+        );
       }
 
       if (cfg.sliderMin) {
@@ -3119,10 +3297,17 @@
 
     if (els.cleanupStorageBtn) {
       els.cleanupStorageBtn.addEventListener("click", function () {
+        if (state.cloudError) {
+          showToast("Немає зв'язку з хмарою Supabase — спочатку відновіть з'єднання");
+          return;
+        }
         els.cleanupStorageBtn.disabled = true;
         els.cleanupStorageBtn.textContent = "Очищення Storage...";
         store
-          .cleanupOrphanedStorageFiles({ minAgeMs: 5000 })
+          .cleanupOrphanedStorageFiles({
+            minAgeMs: 60 * 60 * 1000,
+            excludeUrls: state.photos
+          })
           .then(function (res) {
             if (res.deleted > 0) {
               showToast(
@@ -3195,6 +3380,7 @@
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
         closeAllAdminCombos(null);
+        closeAllAdminFilterSelects(null);
       }
     });
 
@@ -3202,15 +3388,20 @@
     var sb = store.getSupabaseConfig();
     if (sess && sb.configured && sess.mode === "supabase") {
       if (store.ensureValidSession) {
-        store.ensureValidSession().then(
-          function () {
-            showDashboard();
-          },
-          function (err) {
-            showLogin();
-            if (err && err.message) showToast(err.message);
-          }
-        );
+        store
+          .ensureValidSession()
+          .then(function () {
+            return store.verifyAdminAccess ? store.verifyAdminAccess() : true;
+          })
+          .then(
+            function () {
+              showDashboard();
+            },
+            function (err) {
+              showLogin();
+              if (err && err.message) showToast(err.message);
+            }
+          );
       } else {
         showDashboard();
       }

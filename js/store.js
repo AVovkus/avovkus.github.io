@@ -59,6 +59,18 @@
     return id ? "https://img.youtube.com/vi/" + id + "/hqdefault.jpg" : null;
   }
 
+  function sanitizeMediaUrl(rawUrl) {
+    var val = String(rawUrl || "").trim();
+    if (!val) return "";
+    if (/^https?:\/\/[^\s"'<>]+$/i.test(val)) return val;
+    if (/^(assets\/|\.\/|\/(?!\/))[A-Za-z0-9._/%~+-]+$/i.test(val)) return val;
+    if (/^data:(?:image\/(?:jpe?g|png|webp|gif)|video\/(?:mp4|webm|quicktime));base64,[A-Za-z0-9+/=]+$/i.test(val)) {
+      return val;
+    }
+    if (/^blob:/i.test(val)) return val;
+    return "";
+  }
+
   function normalizeCar(raw, index) {
     var c = raw || {};
     var mileageNum = Number(c.mileageThousandKm != null ? c.mileageThousandKm : c.mileage_thousand_km) || 0;
@@ -67,11 +79,12 @@
     if (Array.isArray(c.images)) rawList = rawList.concat(c.images);
     if (Array.isArray(c.videos)) rawList = rawList.concat(c.videos);
     rawList.forEach(function (item) {
-      var trimmed = String(item || "").trim();
-      if (trimmed && images.indexOf(trimmed) === -1) images.push(trimmed);
+      var safeUrl = sanitizeMediaUrl(item);
+      if (safeUrl && images.indexOf(safeUrl) === -1) images.push(safeUrl);
     });
 
-    var explicitCover = c.image && !isVideoUrl(c.image) ? String(c.image).trim() : "";
+    var safeExplicit = sanitizeMediaUrl(c.image);
+    var explicitCover = safeExplicit && !isVideoUrl(safeExplicit) ? safeExplicit : "";
     var firstPhoto = "";
     var firstYtThumb = "";
     for (var i = 0; i < images.length; i++) {
@@ -629,6 +642,32 @@
     });
   }
 
+  function verifyAdminAccess() {
+    var sb = getSupabaseConfig();
+    var sess = getSession();
+    if (!sb.configured) {
+      return Promise.resolve(Boolean(sess));
+    }
+    if (!sess || sess.mode !== "supabase" || !sess.accessToken) {
+      return Promise.reject(createAuthExpiredError());
+    }
+    return supabaseFetch("/rest/v1/rpc/check_lube_admin", {
+      method: "POST",
+      useAuth: true,
+      body: "{}"
+    }).then(function (isAdmin) {
+      if (isAdmin !== true) {
+        logout();
+        var deniedErr = new Error(
+          "Цей акаунт не має прав менеджера майданчика. Додайте email у таблицю private.admin_users."
+        );
+        deniedErr.code = "ACCESS_DENIED";
+        throw deniedErr;
+      }
+      return true;
+    });
+  }
+
   function login(credentials) {
     var creds = credentials || {};
     var sb = getSupabaseConfig();
@@ -648,12 +687,14 @@
           refreshToken: data.refresh_token
         };
         setSession(sess);
-        try {
-          if (typeof localStorage !== "undefined" && localStorage.getItem(LS_ANALYTICS_IGNORE) === null) {
-            localStorage.setItem(LS_ANALYTICS_IGNORE, "1");
-          }
-        } catch (e) {}
-        return sess;
+        return verifyAdminAccess().then(function () {
+          try {
+            if (typeof localStorage !== "undefined" && localStorage.getItem(LS_ANALYTICS_IGNORE) === null) {
+              localStorage.setItem(LS_ANALYTICS_IGNORE, "1");
+            }
+          } catch (e) {}
+          return sess;
+        });
       });
     }
 
@@ -717,12 +758,20 @@
         var cloudCars = Array.isArray(results[0]) ? results[0] : null;
         var settingsRows = Array.isArray(results[1]) ? results[1] : null;
         var patch = settingsRows && settingsRows[0] ? settingsRows[0].payload : null;
+        var cloudError = cloudCars === null;
+        var resolvedCars =
+          cloudCars !== null
+            ? cloudCars.map(normalizeCar)
+            : isLocalOfflineHost()
+              ? baseCars
+              : [];
 
         return {
           config: mergeConfig(baseConfig, patch),
-          cars: cloudCars && cloudCars.length > 0 ? cloudCars.map(normalizeCar) : baseCars,
+          cars: resolvedCars,
           source: "supabase",
-          hasCloudRows: Boolean(cloudCars && cloudCars.length > 0)
+          hasCloudRows: Boolean(cloudCars && cloudCars.length > 0),
+          cloudError: cloudError
         };
       });
     }
@@ -1013,18 +1062,34 @@
     });
   }
 
-  function getVideoExtension(file) {
-    var name = String((file && file.name) || "");
-    var extMatch = name.match(/\.([a-z0-9]+)$/i);
-    if (extMatch) return extMatch[1].toLowerCase();
-    var type = String((file && file.type) || "");
-    if (type.indexOf("webm") !== -1) return "webm";
-    if (type.indexOf("quicktime") !== -1) return "mov";
-    return "mp4";
+  function getVideoFormatInfo(file) {
+    var name = String((file && file.name) || "").toLowerCase();
+    var type = String((file && file.type) || "").toLowerCase();
+    if (type === "video/webm" || /\.webm$/.test(name)) {
+      return { ext: "webm", mime: "video/webm" };
+    }
+    if (type === "video/quicktime" || /\.mov$/.test(name)) {
+      return { ext: "mov", mime: "video/quicktime" };
+    }
+    if (type === "video/mp4" || /\.mp4$/.test(name)) {
+      return { ext: "mp4", mime: "video/mp4" };
+    }
+    return null;
   }
 
   function uploadMedia(file) {
+    if (!file) {
+      return Promise.reject(new Error("Файл не вибрано"));
+    }
+
     if (isVideoFile(file)) {
+      var videoInfo = getVideoFormatInfo(file);
+      if (!videoInfo) {
+        return Promise.reject(
+          new Error("Підтримуються лише відеоформати MP4, WebM або MOV (або вставте посилання YouTube).")
+        );
+      }
+
       var maxBytes = 50 * 1024 * 1024;
       if (file.size && file.size > maxBytes) {
         return Promise.reject(
@@ -1042,13 +1107,13 @@
         "-" +
         Math.random().toString(36).slice(2, 8) +
         "." +
-        getVideoExtension(file);
+        videoInfo.ext;
       return supabaseFetch("/storage/v1/object/" + sb.bucket + "/" + videoName, {
         method: "POST",
         useAuth: true,
         isUpload: true,
         headers: {
-          "Content-Type": file.type || "video/mp4",
+          "Content-Type": videoInfo.mime,
           "x-upsert": "true"
         },
         body: file
@@ -1059,8 +1124,13 @@
 
     return compressImageFile(file, 1280, 0.82).then(function (compressed) {
       var sb = getSupabaseConfig();
-      if (!sb.configured || !compressed.blob) {
+      if (!sb.configured) {
         return compressed.dataUrl;
+      }
+
+      var uploadBlob = compressed.blob || dataUrlToBlob(compressed.dataUrl);
+      if (!uploadBlob) {
+        throw new Error("Не вдалося підготувати зображення для завантаження у хмару");
       }
 
       var safeName =
@@ -1076,7 +1146,7 @@
           "Content-Type": "image/jpeg",
           "x-upsert": "true"
         },
-        body: compressed.blob
+        body: uploadBlob
       }).then(function () {
         return sb.url + "/storage/v1/object/public/" + sb.bucket + "/" + safeName;
       });
@@ -1256,21 +1326,29 @@
     var sb = getSupabaseConfig();
     if (!sb.configured) return Promise.resolve({ scanned: 0, deleted: 0, freedBytes: 0 });
     var options = opts || {};
-    var minAgeMs = typeof options.minAgeMs === "number" ? options.minAgeMs : 120000;
+    var minAgeMs = typeof options.minAgeMs === "number" ? options.minAgeMs : 24 * 60 * 60 * 1000;
+    var excludeUrls = Array.isArray(options.excludeUrls) ? options.excludeUrls : [];
     var nowMs = Date.now();
 
     return Promise.all([
       supabaseFetch("/rest/v1/cars?select=id,image,images", { useAuth: true }),
       listAllBucketObjects()
     ]).then(function (results) {
-      var rows = Array.isArray(results[0]) ? results[0] : [];
-      var bucketFiles = Array.isArray(results[1]) ? results[1] : [];
+      if (!Array.isArray(results[0]) || !Array.isArray(results[1])) {
+        return { scanned: 0, deleted: 0, freedBytes: 0 };
+      }
+      var rows = results[0];
+      var bucketFiles = results[1];
 
       var activeSet = {};
       rows.forEach(function (row) {
         collectCarStorageNames(normalizeCar(row)).forEach(function (name) {
           activeSet[name] = true;
         });
+      });
+      excludeUrls.forEach(function (url) {
+        var excludedName = extractStorageObjectName(url);
+        if (excludedName) activeSet[excludedName] = true;
       });
 
       var orphanNames = [];
@@ -1317,16 +1395,16 @@
       useAuth: true,
       body: "{}"
     }).then(function () {
-      var attemptsLeft = 10;
+      var attemptsLeft = 16;
       function poll() {
-        return waitMs(450).then(function () {
+        return waitMs(500).then(function () {
           return supabaseFetch("/rest/v1/rpc/admin_apply_nbu_rates", {
             method: "POST",
             useAuth: true,
             body: "{}"
           });
         }).then(function (res) {
-          if (res && res.status === "applied") {
+          if (res && (res.status === "applied" || res.status === "already_applied")) {
             return res;
           }
           if (res && res.status === "error") {
@@ -1639,6 +1717,7 @@
     mergeCustomCatalog: mergeCustomCatalog,
     getSession: getSession,
     ensureValidSession: ensureValidSupabaseSession,
+    verifyAdminAccess: verifyAdminAccess,
     getLocalPassword: getLocalPassword,
     setLocalPassword: setLocalPassword,
     login: login,
