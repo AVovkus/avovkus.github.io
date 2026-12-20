@@ -3,5 +3,7 @@ Allow: /
 Disallow: /admin.html
 Disallow: /supabase-setup.sql
 Disallow: /supabase-analytics.sql
+Disallow: /supabase/
+Disallow: /README.md
 
 Sitemap: https://lubeavtomostyska.com.ua/sitemap.xml

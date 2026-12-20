@@ -477,7 +477,7 @@ a {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #6b7280;
+  color: #4b5563;
   margin-bottom: 3px;
 }
 
@@ -630,6 +630,18 @@ a {
   outline: none;
 }
 
+.dual-range__input:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+  background-color: #d94d18;
+  box-shadow: 0 0 0 3px rgba(251, 103, 32, 0.36), 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.dual-range__input:focus-visible::-moz-range-thumb {
+  transform: scale(1.18);
+  background-color: #d94d18;
+  box-shadow: 0 0 0 3px rgba(251, 103, 32, 0.36), 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
 .dual-range__input::-webkit-slider-runnable-track {
   height: 6px;
   background: transparent;
@@ -755,7 +767,11 @@ a {
   transform: translateY(-4px);
   box-shadow: var(--shadow-card-hover);
   border-color: var(--brand-orange);
-  outline: none;
+}
+
+.car-card:focus-visible {
+  outline: 3px solid var(--brand-orange);
+  outline-offset: 2px;
 }
 
 .car-card__media {
@@ -1043,7 +1059,7 @@ a {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #6b7280;
+  color: #4b5563;
   margin-bottom: 2px;
 }
 
@@ -1106,7 +1122,7 @@ a {
   display: block;
   font-size: 11px;
   font-weight: 600;
-  color: #6b7280;
+  color: #4b5563;
   margin-bottom: 2px;
 }
 
@@ -1154,6 +1170,12 @@ a {
 
 .la-combo-trigger:focus {
   outline: none;
+}
+
+.la-combo-trigger:focus-visible {
+  outline: 2px solid #fb6720;
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .la-native-select-hidden {
@@ -1250,6 +1272,12 @@ a {
 .la-combo-item:hover,
 .la-combo-item.is-selected {
   background-color: #fff3ec;
+}
+
+.la-combo-item:focus {
+  background-color: #fff3ec;
+  outline: 2px solid #fb6720;
+  outline-offset: -2px;
 }
 
 .la-combo-item__main {
@@ -1366,7 +1394,7 @@ a {
   padding: 0 8px;
   border-radius: 6px;
   background-color: #eaeaea;
-  color: #fb6720;
+  color: #c2410c;
   font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
@@ -1551,8 +1579,8 @@ a {
   height: 26px;
   padding: 0 8px;
   border-radius: 6px;
-  background-color: rgba(255, 255, 255, 0.88);
-  color: #fb6720;
+  background-color: rgba(255, 255, 255, 0.94);
+  color: #c2410c;
   font-size: 13px;
   font-weight: 800;
 }

@@ -17,7 +17,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/admin.css?v=20261219e" />
+  <link rel="stylesheet" href="css/admin.css?v=20261220b" />
 </head>
 <body>
   <header class="admin-header">
@@ -88,23 +88,32 @@
 
       <!-- Панель керування -->
       <section class="dashboard" id="dashboard-view" hidden>
-        <div class="admin-tabs" role="tablist">
-          <button type="button" class="admin-tab is-active" data-tab="cars" role="tab" aria-selected="true">
+        <h1 class="sr-only">Кабінет менеджера Любе Авто Мостиська</h1>
+
+        <div class="admin-views-sql-banner" id="admin-cloud-error-banner" hidden>
+          <span>Не вдалося завантажити актуальний список авто з хмари Supabase. Перевірте інтернет-з'єднання перед внесенням змін.</span>
+          <button type="button" class="btn btn--outline btn--sm" id="admin-retry-cloud-btn">
+            Повторити з'єднання
+          </button>
+        </div>
+
+        <div class="admin-tabs" role="tablist" aria-label="Розділи кабінету менеджера">
+          <button type="button" class="admin-tab is-active" id="tab-cars" data-tab="cars" role="tab" aria-selected="true" aria-controls="panel-cars">
             Авто на майданчику (<span id="tab-cars-count">0</span>)
           </button>
-          <button type="button" class="admin-tab" data-tab="analytics" role="tab" aria-selected="false">
+          <button type="button" class="admin-tab" id="tab-analytics" data-tab="analytics" role="tab" aria-selected="false" aria-controls="panel-analytics">
             Статистика
           </button>
-          <button type="button" class="admin-tab" data-tab="settings" role="tab" aria-selected="false">
+          <button type="button" class="admin-tab" id="tab-settings" data-tab="settings" role="tab" aria-selected="false" aria-controls="panel-settings">
             Контакти та курси
           </button>
-          <button type="button" class="admin-tab" data-tab="deploy" role="tab" aria-selected="false">
+          <button type="button" class="admin-tab" id="tab-deploy" data-tab="deploy" role="tab" aria-selected="false" aria-controls="panel-deploy">
             GitHub Pages та Хмара
           </button>
         </div>
 
         <!-- Вкладка 1: Керування авто -->
-        <div class="tab-panel" id="panel-cars">
+        <div class="tab-panel" id="panel-cars" role="tabpanel" aria-labelledby="tab-cars">
           <div class="cars-workspace">
             <!-- Верхній блок: форма додавання / редагування -->
             <form class="panel-card car-form" id="car-form">
@@ -269,7 +278,7 @@
                   <input type="text" id="car-engine-label" class="field__input" placeholder="Напр. 2.0 TDI" />
                 </div>
                 <div class="field">
-                  <label for="car-vehicle-type" class="field__label">Тип кузова (кальк.)</label>
+                  <label for="car-vehicle-type" class="field__label">Категорія транспорту</label>
                   <select id="car-vehicle-type" class="field__input">
                     <option value="passenger">Легковий</option>
                     <option value="crossover">Кросовер</option>
@@ -349,7 +358,13 @@
                 </div>
 
                 <div class="photo-url-row">
-                  <input type="text" id="car-photo-url" class="field__input" placeholder="Або вставте посилання (фото, MP4 або YouTube)" />
+                  <input
+                    type="url"
+                    id="car-photo-url"
+                    class="field__input"
+                    placeholder="Або вставте посилання https://... (фото, MP4 або YouTube)"
+                    aria-label="Посилання на фото, відео MP4 або YouTube"
+                  />
                   <button type="button" class="btn btn--outline btn--sm" id="add-photo-url-btn">Додати</button>
                 </div>
 
@@ -533,7 +548,7 @@
         </div>
 
         <!-- Вкладка 2: Контакти та курси -->
-        <div class="tab-panel" id="panel-settings" hidden>
+        <div class="tab-panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
           <form class="panel-card settings-card" id="settings-form">
             <h2 class="panel-card__title">Контакти майданчика та курси валют</h2>
 
@@ -632,7 +647,7 @@
         </div>
 
         <!-- Вкладка 3: Експорт для GitHub Pages та Хмара -->
-        <div class="tab-panel" id="panel-deploy" hidden>
+        <div class="tab-panel" id="panel-deploy" role="tabpanel" aria-labelledby="tab-deploy" hidden>
           <div class="deploy-grid">
             <div class="panel-card">
               <h2 class="panel-card__title">Публікація змін на GitHub Pages</h2>
@@ -677,7 +692,7 @@
           </div>
         </div>
         <!-- Вкладка 4: Статистика відвідування -->
-        <div class="tab-panel" id="panel-analytics" hidden>
+        <div class="tab-panel" id="panel-analytics" role="tabpanel" aria-labelledby="tab-analytics" hidden>
           <div class="analytics-wrap">
             <div class="panel-card analytics-toolbar-card">
               <div class="analytics-toolbar">
@@ -795,9 +810,9 @@
 
   <div class="toast" id="admin-toast" role="status" aria-live="polite" hidden></div>
 
-  <script defer src="js/data.js?v=20261220a"></script>
-  <script defer src="js/vehicles.js?v=20261128"></script>
-  <script defer src="js/store.js?v=20261220a"></script>
-  <script defer src="js/admin.js?v=20261220a"></script>
+  <script defer src="js/data.js?v=20261220b"></script>
+  <script defer src="js/vehicles.js?v=20261220b"></script>
+  <script defer src="js/store.js?v=20261220b"></script>
+  <script defer src="js/admin.js?v=20261220b"></script>
 </body>
 </html>

@@ -242,7 +242,7 @@
   function sanitizeHref(rawUrl, allowedProtocols, fallback) {
     var val = String(rawUrl || "").trim();
     if (!val) return fallback;
-    if (/^(assets\/|\.?\/)/i.test(val)) return val;
+    if (/^(assets\/|\.\/|\/(?!\/))/i.test(val)) return val;
     var protoMatch = val.match(/^([a-z][a-z0-9+.-]*):/i);
     if (!protoMatch) return fallback;
     var proto = protoMatch[1].toLowerCase();
@@ -250,9 +250,12 @@
   }
 
   function appendQueryParam(url, key, value) {
-    var base = String(url || "");
+    var raw = String(url || "");
+    var hashIdx = raw.indexOf("#");
+    var hash = hashIdx !== -1 ? raw.slice(hashIdx) : "";
+    var base = hashIdx !== -1 ? raw.slice(0, hashIdx) : raw;
     var sep = base.indexOf("?") !== -1 ? "&" : "?";
-    return base + sep + encodeURIComponent(key) + "=" + encodeURIComponent(value);
+    return base + sep + encodeURIComponent(key) + "=" + encodeURIComponent(value) + hash;
   }
 
   function hydrateAboutStats() {
@@ -578,8 +581,9 @@
 
   function computeCatalogBounds() {
     var pageCars = getCarsForPage();
+    var fallbackMaxYear = Math.max(2026, new Date().getFullYear() + 1);
     if (!pageCars || pageCars.length === 0) {
-      return { minYear: 2010, maxYear: 2026, minPrice: 0, maxPrice: 50000 };
+      return { minYear: 2010, maxYear: fallbackMaxYear, minPrice: 0, maxPrice: 50000 };
     }
     var minY = Infinity;
     var maxY = -Infinity;
@@ -601,16 +605,16 @@
   }
 
   function updateSingleDualRange(minInput, maxInput, fillEl, fromNumEl, toNumEl, minVal, maxVal, minBound, maxBound) {
+    var minOnTop =
+      maxBound > minBound &&
+      (minVal >= maxBound || (minVal === maxVal && minVal - minBound > (maxBound - minBound) * 0.5));
     if (minInput) {
       minInput.value = String(minVal);
-      minInput.style.zIndex =
-        maxBound > minBound && minVal >= maxBound - (maxBound - minBound) * 0.25 && minVal === maxVal
-          ? "4"
-          : "2";
+      minInput.style.zIndex = minOnTop ? "4" : "2";
     }
     if (maxInput) {
       maxInput.value = String(maxVal);
-      maxInput.style.zIndex = "3";
+      maxInput.style.zIndex = minOnTop ? "3" : "4";
     }
     if (fillEl) {
       var span = maxBound - minBound;
@@ -681,10 +685,10 @@
     if (els.filterPriceMin && els.filterPriceMax) {
       els.filterPriceMin.min = String(b.minPrice);
       els.filterPriceMin.max = String(b.maxPrice);
-      els.filterPriceMin.step = "100";
+      els.filterPriceMin.step = "1";
       els.filterPriceMax.min = String(b.minPrice);
       els.filterPriceMax.max = String(b.maxPrice);
-      els.filterPriceMax.step = "100";
+      els.filterPriceMax.step = "1";
       var samePrice = b.minPrice >= b.maxPrice;
       els.filterPriceMin.disabled = samePrice;
       els.filterPriceMax.disabled = samePrice;
@@ -725,7 +729,8 @@
     yearPlaceholder.selected = true;
     els.calcYear.appendChild(yearPlaceholder);
 
-    for (var y = 2027; y >= 2010; y--) {
+    var maxCalcYear = Math.max(2027, new Date().getFullYear() + 1);
+    for (var y = maxCalcYear; y >= 2010; y--) {
       var yearOpt = document.createElement("option");
       yearOpt.value = String(y);
       yearOpt.textContent = String(y);
@@ -905,6 +910,7 @@
       var isSelected = opt.value === currentVal;
       var li = document.createElement("li");
       li.className = "la-combo-item" + (isSelected ? " is-selected" : "");
+      li.tabIndex = -1;
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", String(isSelected));
 
@@ -943,7 +949,11 @@
         break;
       }
     }
-    cs.triggerText.textContent = current ? current.textContent : "";
+    var currentLabel = current ? String(current.textContent || "").trim() : "";
+    cs.triggerText.textContent = currentLabel;
+    if (cs.labelText) {
+      cs.trigger.setAttribute("aria-label", cs.labelText + (currentLabel ? ": " + currentLabel : ""));
+    }
     var isDisabled = Boolean(cs.select.disabled);
     cs.trigger.disabled = isDisabled;
     cs.trigger.classList.toggle("is-disabled", isDisabled);
@@ -967,9 +977,18 @@
       selectEl.closest(".la-custom-usa__field") ||
       selectEl.parentNode;
 
+    var labelEl =
+      container && typeof container.querySelector === "function"
+        ? container.querySelector(".filter-slot__label, .la-field__label, .la-row-box__caption")
+        : null;
+    var labelText = labelEl ? String(labelEl.textContent || "").trim() : "";
+
     selectEl._customEnhanced = true;
     selectEl.classList.add("la-native-select-hidden");
     selectEl.tabIndex = -1;
+    selectEl.setAttribute("aria-hidden", "true");
+
+    var listId = (selectEl.id || "la-combo-" + (customSelects.length + 1)) + "-listbox";
 
     var trigger = document.createElement("button");
     trigger.type = "button";
@@ -977,6 +996,7 @@
       "la-combo-trigger" + (options.isFilter ? " la-combo-trigger--filter" : "");
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-controls", listId);
 
     var triggerText = document.createElement("span");
     triggerText.className = "la-combo-trigger__text";
@@ -997,6 +1017,10 @@
       searchInput.type = "search";
       searchInput.className = "la-combo-search";
       searchInput.placeholder = options.searchPlaceholder || "Пошук...";
+      searchInput.setAttribute(
+        "aria-label",
+        labelText ? "Пошук: " + labelText : options.searchPlaceholder || "Пошук"
+      );
       searchInput.autocomplete = "off";
       searchWrap.appendChild(searchInput);
       popover.appendChild(searchWrap);
@@ -1004,7 +1028,9 @@
 
     var list = document.createElement("ul");
     list.className = "la-combo-list";
+    list.id = listId;
     list.setAttribute("role", "listbox");
+    if (labelText) list.setAttribute("aria-label", labelText);
     popover.appendChild(list);
 
     container.appendChild(popover);
@@ -1017,11 +1043,19 @@
       popover: popover,
       searchInput: searchInput,
       list: list,
+      labelText: labelText,
       isFilter: Boolean(options.isFilter)
     };
     customSelects.push(cs);
 
-    function openPopover() {
+    function focusOptionAt(targetIndex) {
+      var items = Array.prototype.slice.call(list.querySelectorAll(".la-combo-item"));
+      if (items.length === 0) return;
+      var clampedIdx = Math.max(0, Math.min(items.length - 1, targetIndex));
+      items[clampedIdx].focus();
+    }
+
+    function openPopover(focusKeyboardOption) {
       if (cs.select.disabled) return;
       closeAllDropdowns(popover);
       popover.hidden = false;
@@ -1033,20 +1067,63 @@
         searchInput.focus();
       } else {
         renderCustomSelectOptions(cs, "");
+        if (focusKeyboardOption) {
+          var items = Array.prototype.slice.call(list.querySelectorAll(".la-combo-item"));
+          var selectedIdx = 0;
+          for (var i = 0; i < items.length; i++) {
+            if (items[i].classList.contains("is-selected")) {
+              selectedIdx = i;
+              break;
+            }
+          }
+          if (items[selectedIdx]) items[selectedIdx].focus();
+        }
       }
     }
 
-    function closePopover() {
+    function closePopover(restoreFocus) {
       popover.hidden = true;
       trigger.setAttribute("aria-expanded", "false");
       container.classList.remove("is-dropdown-open");
+      if (restoreFocus) trigger.focus();
     }
 
     trigger.addEventListener("click", function (e) {
       e.preventDefault();
       e.stopPropagation();
-      if (popover.hidden) openPopover();
-      else closePopover();
+      if (popover.hidden) openPopover(false);
+      else closePopover(false);
+    });
+
+    trigger.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        openPopover(true);
+      }
+    });
+
+    popover.addEventListener("keydown", function (e) {
+      var items = Array.prototype.slice.call(list.querySelectorAll(".la-combo-item"));
+      var curIdx = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        focusOptionAt(curIdx < 0 ? 0 : curIdx + 1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (curIdx <= 0 && searchInput) {
+          searchInput.focus();
+        } else {
+          focusOptionAt(curIdx <= 0 ? 0 : curIdx - 1);
+        }
+      } else if ((e.key === "Enter" || e.key === " ") && curIdx >= 0) {
+        e.preventDefault();
+        items[curIdx].click();
+        trigger.focus();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closePopover(true);
+      }
     });
 
     // Клік по <label class="filter-slot"> або <label for="..."> відкриває наш кастомний список
@@ -1141,10 +1218,10 @@
       if (bodyFilter !== "all" && getCarBodyLabel(car).toLowerCase() !== bodyFilter) return false;
       if (fuelFilter !== "all" && String(car.fuel || "").trim().toLowerCase() !== fuelFilter) return false;
       if (statusFilter !== "all" && getCarStatusLabel(car).toLowerCase() !== statusFilter) return false;
-      if (f.yearMin > 0 && car.year < f.yearMin) return false;
-      if (f.yearMax > 0 && car.year > f.yearMax) return false;
-      if (f.priceMin > 0 && car.priceUsd < f.priceMin) return false;
-      if (f.priceMax > 0 && car.priceUsd > f.priceMax) return false;
+      if ((f.yearTouched || f.yearMin > state.bounds.minYear) && car.year < f.yearMin) return false;
+      if ((f.yearTouched || f.yearMax < state.bounds.maxYear) && car.year > f.yearMax) return false;
+      if ((f.priceTouched || f.priceMin > state.bounds.minPrice) && car.priceUsd < f.priceMin) return false;
+      if ((f.priceTouched || f.priceMax < state.bounds.maxPrice) && car.priceUsd > f.priceMax) return false;
       return true;
     });
 
@@ -1556,7 +1633,10 @@
 
           if (itemIsVideo && !ytThumb) {
             var thumbVid = document.createElement("video");
-            thumbVid.src = src;
+            thumbVid.src =
+              src.indexOf("#") === -1 && src.indexOf("data:") !== 0 && src.indexOf("blob:") !== 0
+                ? src + "#t=0.001"
+                : src;
             thumbVid.muted = true;
             thumbVid.playsInline = true;
             thumbVid.preload = "metadata";
@@ -1784,15 +1864,19 @@
 
   var ANALYTICS_VISITOR_KEY = "lubeavto_visitor_id_v1";
   var ANALYTICS_SESSION_KEY = "lubeavto_session_v1";
+  var ANALYTICS_SESSION_SOURCE_KEY = "lubeavto_session_src_v1";
   var ANALYTICS_SESSION_TTL_MS = 30 * 60 * 1000;
   var analyticsRecentSent = {};
+  var memoryVisitorId = "";
+  var memorySessionState = null;
+  var memorySessionSourceSent = {};
 
   function isLikelyBot() {
     try {
       if (navigator.webdriver) return true;
       var ua = String(navigator.userAgent || "").toLowerCase();
       if (!ua) return true;
-      return /bot|crawl|spider|slurp|mediapartners|lighthouse|headless|prerender|facebookexternalhit|telegrambot|whatsapp|bingpreview|yandex|baidu|duckduckbot|semrush|ahrefs|mj12bot/i.test(
+      return /bot|crawl|spider|slurp|mediapartners|lighthouse|headless|prerender|facebookexternalhit|telegrambot|whatsapp(?:bot|preview)|bingpreview|yandex|baidu|duckduckbot|semrush|ahrefs|mj12bot/i.test(
         ua
       );
     } catch (e) {
@@ -1817,7 +1901,8 @@
         return next;
       }
     } catch (e) {}
-    return makeAnalyticsToken("v");
+    if (!memoryVisitorId) memoryVisitorId = makeAnalyticsToken("v");
+    return memoryVisitorId;
   }
 
   function getAnalyticsSessionId() {
@@ -1843,7 +1928,12 @@
         return freshId;
       }
     } catch (e) {}
-    return makeAnalyticsToken("s");
+    if (memorySessionState && nowMs - memorySessionState.lastTs <= ANALYTICS_SESSION_TTL_MS) {
+      memorySessionState.lastTs = nowMs;
+      return memorySessionState.id;
+    }
+    memorySessionState = { id: makeAnalyticsToken("s"), lastTs: nowMs };
+    return memorySessionState.id;
   }
 
   function getAnalyticsDeviceType() {
@@ -1897,16 +1987,34 @@
     }
     analyticsRecentSent[dedupeKey] = nowMs;
 
+    var visitorId = getAnalyticsVisitorId();
+    var sessionId = getAnalyticsSessionId();
+    var sourceHost = "";
+    if (eventType === "page_view") {
+      var alreadyAttributed = Boolean(memorySessionSourceSent[sessionId]);
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          if (sessionStorage.getItem(ANALYTICS_SESSION_SOURCE_KEY) === sessionId) {
+            alreadyAttributed = true;
+          } else {
+            sessionStorage.setItem(ANALYTICS_SESSION_SOURCE_KEY, sessionId);
+          }
+        }
+      } catch (e) {}
+      memorySessionSourceSent[sessionId] = true;
+      sourceHost = alreadyAttributed ? "" : normalizeAnalyticsSourceHost();
+    }
+
     window.LubeAvtoStore.trackSiteEvent({
       eventType: eventType,
       page: page,
       carId: carId,
       carTitle: carTitle,
       contactChannel: contactChannel,
-      visitorId: getAnalyticsVisitorId(),
-      sessionId: getAnalyticsSessionId(),
+      visitorId: visitorId,
+      sessionId: sessionId,
       deviceType: getAnalyticsDeviceType(),
-      sourceHost: eventType === "page_view" ? normalizeAnalyticsSourceHost() : ""
+      sourceHost: sourceHost
     });
   }
 
@@ -1938,7 +2046,9 @@
         : "";
       els.modalDiscountBadge.hidden = !modalDiscount;
     }
-    els.modalDesc.textContent = car.description || "";
+    var descText = String(car.description || "").trim();
+    els.modalDesc.textContent = descText;
+    els.modalDesc.hidden = !descText;
 
     var specRows = [
       { label: "Рік випуску", value: String(car.year) },
@@ -2097,7 +2207,7 @@
 
     if (res.arrivalPort === "odessa") {
       lines.push("— Вигрузка з порту Одеса + брокер: " + formatUsdBadge(res.odessaUnloadBroker));
-    } else {
+    } else if (res.arrivalPort === "klaipeda") {
       lines.push(
         "— Вигрузка Клайпеда: " + formatUsdBadge(res.unloadKlaipeda),
         "— Доставка Клайпеда - Львів: " + formatUsdBadge(res.klaipedaLviv),
@@ -2366,6 +2476,45 @@
           if (cfg.numTo) cfg.numTo.value = String(cfg.getMax());
           updateDualRangeUI();
           renderCars();
+        }
+
+        if (cfg.sliderMin && cfg.sliderMax && cfg.sliderMin.parentNode) {
+          var rangeWrap = cfg.sliderMin.parentNode;
+          function prioritizeClosestThumb(clientX) {
+            if (!Number.isFinite(clientX)) return;
+            var rect = rangeWrap.getBoundingClientRect();
+            if (!rect || rect.width <= 0) return;
+            var minBound = cfg.getMinBound();
+            var maxBound = cfg.getMaxBound();
+            var span = maxBound - minBound;
+            if (span <= 0) return;
+            var ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+            var pointerVal = minBound + ratio * span;
+            var curMin = cfg.getMin();
+            var curMax = cfg.getMax();
+            var pickMin;
+            if (curMin === curMax) {
+              pickMin = pointerVal < curMin || (pointerVal === curMin && curMin >= maxBound);
+            } else {
+              pickMin = Math.abs(pointerVal - curMin) <= Math.abs(pointerVal - curMax);
+            }
+            cfg.sliderMin.style.zIndex = pickMin ? "4" : "2";
+            cfg.sliderMax.style.zIndex = pickMin ? "3" : "4";
+          }
+
+          rangeWrap.addEventListener("mousemove", function (e) {
+            if (e.buttons) return;
+            prioritizeClosestThumb(e.clientX);
+          });
+          rangeWrap.addEventListener(
+            "touchstart",
+            function (e) {
+              if (e.touches && e.touches.length === 1) {
+                prioritizeClosestThumb(e.touches[0].clientX);
+              }
+            },
+            { passive: true }
+          );
         }
 
         if (cfg.sliderMin) {
@@ -2795,6 +2944,11 @@
             var prevMode = lbTouchMode;
             lbTouchMode = "none";
             applyLightboxZoomTransform(true);
+            if (lbSuppressBackdropClick) {
+              setTimeout(function () {
+                lbSuppressBackdropClick = false;
+              }, 60);
+            }
             if (!e.changedTouches || e.changedTouches.length !== 1 || lbPinchMoved) return;
             var touch = e.changedTouches[0];
             var dx = touch.clientX - lbTouchStartX;
@@ -2816,6 +2970,12 @@
             }
           }
         });
+
+        els.lightboxStage.addEventListener("touchcancel", function () {
+          lbTouchMode = "none";
+          lbSuppressBackdropClick = false;
+          applyLightboxZoomTransform(true);
+        });
       }
 
       window.addEventListener("resize", function () {
@@ -2828,14 +2988,49 @@
       });
     }
 
+    function trapFocusWithin(containerEl, e) {
+      if (!containerEl || e.key !== "Tab") return;
+      var candidates = Array.prototype.slice
+        .call(
+          containerEl.querySelectorAll(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        )
+        .filter(function (el) {
+          return !el.hidden && el.offsetParent !== null;
+        });
+      if (candidates.length === 0) return;
+      var first = candidates[0];
+      var last = candidates[candidates.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || !containerEl.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !containerEl.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
     document.addEventListener("keydown", function (e) {
+      if (e.key === "Tab") {
+        if (els.lightbox && !els.lightbox.hidden) {
+          trapFocusWithin(els.lightbox, e);
+          return;
+        }
+        if (els.modal && !els.modal.hidden) {
+          trapFocusWithin(els.modalCard || els.modal, e);
+          return;
+        }
+      }
       if (e.key === "Escape") {
         if (els.lightbox && !els.lightbox.hidden) {
           closePhotoLightbox();
           return;
         }
         if (els.modal && !els.modal.hidden) closeCarModal();
-        if (els.mobileMenu && !els.mobileMenu.hidden) closeMobileMenu();
+        if (els.mobileMenu && !els.mobileMenu.hidden) closeMobileMenu(true);
         closeAllDropdowns(null);
       } else if (els.lightbox && !els.lightbox.hidden) {
         if (e.key === "ArrowLeft") {
@@ -2882,7 +3077,7 @@
       document.body.classList.add("is-menu-open");
     }
 
-    function closeMobileMenu() {
+    function closeMobileMenu(restoreFocus) {
       if (!els.mobileMenu || !els.burgerBtn) return;
       els.burgerBtn.setAttribute("aria-expanded", "false");
       els.burgerBtn.setAttribute("aria-label", "Відкрити меню");
@@ -2890,6 +3085,9 @@
       if (els.siteHeader) els.siteHeader.classList.remove("is-menu-open");
       document.documentElement.classList.remove("is-menu-open");
       document.body.classList.remove("is-menu-open");
+      if (restoreFocus) {
+        els.burgerBtn.focus({ preventScroll: true });
+      }
     }
 
     if (els.burgerBtn && els.mobileMenu) {

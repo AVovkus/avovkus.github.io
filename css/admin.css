@@ -46,6 +46,18 @@ textarea {
   padding: 0 20px;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Header */
 .admin-header {
   background-color: var(--bg-dark);
@@ -876,7 +888,7 @@ textarea {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #6b7280;
+  color: #4b5563;
   margin-bottom: 3px;
 }
 
@@ -1029,6 +1041,18 @@ textarea {
   outline: none;
 }
 
+.dual-range__input:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+  background-color: #d94d18;
+  box-shadow: 0 0 0 3px rgba(251, 103, 32, 0.36), 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.dual-range__input:focus-visible::-moz-range-thumb {
+  transform: scale(1.18);
+  background-color: #d94d18;
+  box-shadow: 0 0 0 3px rgba(251, 103, 32, 0.36), 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
 .dual-range__input::-webkit-slider-runnable-track {
   height: 6px;
   background: transparent;
@@ -1154,6 +1178,12 @@ textarea {
   outline: none;
 }
 
+.la-combo-trigger:focus-visible {
+  outline: 2px solid #fb6720;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .la-combo-trigger__text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1209,6 +1239,12 @@ textarea {
 .la-combo-item:hover,
 .la-combo-item.is-selected {
   background-color: #fff3ec;
+}
+
+.la-combo-item:focus {
+  background-color: #fff3ec;
+  outline: 2px solid #fb6720;
+  outline-offset: -2px;
 }
 
 .la-combo-item__name {

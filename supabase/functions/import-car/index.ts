@@ -2,17 +2,58 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "jsr:@supabase/supabase-js@2/cors";
 
-const responseCorsHeaders = {
-  ...corsHeaders,
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+const ALLOWED_ORIGINS = new Set([
+  "https://lubeavtomostyska.com.ua",
+  "https://www.lubeavtomostyska.com.ua",
+  "https://avovkus.github.io",
+]);
+
+const MAX_IMPORT_PHOTOS = 35;
+
+const ALLOWED_IMAGE_MIMES: Record<string, { ext: string; mime: string }> = {
+  "image/jpeg": { ext: "jpg", mime: "image/jpeg" },
+  "image/jpg": { ext: "jpg", mime: "image/jpeg" },
+  "image/png": { ext: "png", mime: "image/png" },
+  "image/webp": { ext: "webp", mime: "image/webp" },
 };
 
-function jsonResponse(body: unknown, status = 200): Response {
+function isAllowedOrigin(origin: string): boolean {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/i.test(origin);
+}
+
+function buildCorsHeaders(req: Request): Record<string, string> {
+  const origin = (req.headers.get("Origin") || "").trim();
+  const allowedOrigin = isAllowedOrigin(origin)
+    ? origin
+    : "https://lubeavtomostyska.com.ua";
+  return {
+    ...corsHeaders,
+    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function sanitizeErrorMessage(rawMessage: unknown): string {
+  const fallback = "Не вдалося отримати дані автомобіля";
+  const text = String(rawMessage || "").trim();
+  if (!text) return fallback;
+  const scrubbed = text
+    .replace(/api_key=[^&\s"'<>]+/gi, "api_key=[REDACTED]")
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
+    .replace(/https?:\/\/developers\.ria\.com[^\s"'<>)]*/gi, "https://developers.ria.com/[REDACTED]");
+  return scrubbed.slice(0, 260) || fallback;
+}
+
+function jsonResponse(req: Request, body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
-      ...responseCorsHeaders,
+      ...buildCorsHeaders(req),
       "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
     },
   });
 }
@@ -38,7 +79,7 @@ type ImportTarget =
 
 function parseImportTarget(rawInput: string): ImportTarget | null {
   const trimmed = String(rawInput || "").trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.length > 300) return null;
 
   const vinCandidate = trimmed.toUpperCase();
   if (/^[A-HJ-NPR-Z0-9]{17}$/.test(vinCandidate)) {
@@ -257,7 +298,7 @@ function extractRiaPhotoUrls(info: Record<string, unknown>, fotosPayload: Record
     }
   }
 
-  return collected;
+  return collected.slice(0, MAX_IMPORT_PHOTOS);
 }
 
 async function mirrorPhotosToStorage(
@@ -267,30 +308,38 @@ async function mirrorPhotosToStorage(
   autoId: string,
   photoUrls: string[],
 ): Promise<string[]> {
-  if (!supabaseAdmin || photoUrls.length === 0) return photoUrls;
+  const cappedUrls = photoUrls.slice(0, MAX_IMPORT_PHOTOS);
+  if (!supabaseAdmin || cappedUrls.length === 0) return cappedUrls;
 
   const uploadedUrls: string[] = [];
   const maxBytes = 10 * 1024 * 1024;
   const batchSize = 8;
 
-  for (let start = 0; start < photoUrls.length; start += batchSize) {
-    const batch = photoUrls.slice(start, start + batchSize);
+  for (let start = 0; start < cappedUrls.length; start += batchSize) {
+    const batch = cappedUrls.slice(start, start + batchSize);
     const settled = await Promise.all(
       batch.map(async (srcUrl, offset) => {
         if (!isAllowedRiaMediaHost(srcUrl)) return null;
         try {
-          const resp = await fetch(srcUrl, { signal: AbortSignal.timeout(8000) });
+          const resp = await fetch(srcUrl, {
+            redirect: "error",
+            signal: AbortSignal.timeout(8000),
+          });
           if (!resp.ok) return srcUrl;
-          const contentType = (resp.headers.get("content-type") || "image/jpeg").split(";")[0].trim().toLowerCase();
-          if (!contentType.startsWith("image/")) return null;
+          const declaredLen = Number(resp.headers.get("content-length") || "0");
+          if (Number.isFinite(declaredLen) && declaredLen > maxBytes) return srcUrl;
+
+          const contentType = (resp.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          const mimeInfo = ALLOWED_IMAGE_MIMES[contentType];
+          if (!mimeInfo) return null;
+
           const buf = new Uint8Array(await resp.arrayBuffer());
           if (buf.byteLength === 0 || buf.byteLength > maxBytes) return srcUrl;
 
-          const ext = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : "jpg";
-          const fileName = `ria-${autoId}-${start + offset}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+          const fileName = `ria-${autoId}-${start + offset}-${crypto.randomUUID().slice(0, 8)}.${mimeInfo.ext}`;
           const { error } = await supabaseAdmin.storage
             .from(bucket)
-            .upload(fileName, buf, { contentType, upsert: false });
+            .upload(fileName, buf, { contentType: mimeInfo.mime, upsert: false });
 
           if (error) return srcUrl;
           return `${supabaseUrl}/storage/v1/object/public/${bucket}/${fileName}`;
@@ -318,10 +367,19 @@ async function fetchFromAutoRia(
   const infoUrl = `https://developers.ria.com/auto/info?api_key=${encodeURIComponent(riaApiKey)}&auto_id=${encodeURIComponent(autoId)}`;
   const fotosUrl = `https://developers.ria.com/auto/fotos/${encodeURIComponent(autoId)}?api_key=${encodeURIComponent(riaApiKey)}`;
 
-  const [infoResp, fotosResp] = await Promise.all([
-    fetch(infoUrl, { signal: AbortSignal.timeout(10000) }),
-    fetch(fotosUrl, { signal: AbortSignal.timeout(10000) }).catch(() => null),
-  ]);
+  let infoResp: Response;
+  let fotosResp: Response | null = null;
+  try {
+    [infoResp, fotosResp] = await Promise.all([
+      fetch(infoUrl, { redirect: "error", signal: AbortSignal.timeout(10000) }),
+      fetch(fotosUrl, { redirect: "error", signal: AbortSignal.timeout(10000) }).catch(() => null),
+    ]);
+  } catch {
+    throw Object.assign(
+      new Error("Не вдалося з'єднатися з сервісом AUTO.RIA. Перевірте інтернет або спробуйте ще раз."),
+      { status: 502 },
+    );
+  }
 
   const infoRaw = await infoResp.text();
   let infoJson: Record<string, unknown> | null = null;
@@ -373,11 +431,12 @@ async function fetchFromAutoRia(
       ? cleanText(infoJson.color)
       : cleanText(infoJson.color && (infoJson.color as Record<string, unknown>).name);
   const linkToView = cleanText(infoJson.linkToView);
+  const safePath = linkToView.startsWith("/") && !linkToView.startsWith("//") ? linkToView : "";
 
   return {
     source: "autoria",
     autoId,
-    sourceUrl: linkToView ? `https://auto.ria.com/uk${linkToView}` : `https://auto.ria.com/uk/auto__${autoId}.html`,
+    sourceUrl: safePath ? `https://auto.ria.com/uk${safePath}` : `https://auto.ria.com/uk/auto__${autoId}.html`,
     brand,
     model,
     year: !Number.isNaN(yearNum) && yearNum > 1950 ? yearNum : null,
@@ -398,7 +457,15 @@ async function fetchFromAutoRia(
 
 async function fetchFromVin(vin: string) {
   const url = `https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValuesExtended/${encodeURIComponent(vin)}?format=json`;
-  const resp = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  let resp: Response;
+  try {
+    resp = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10000) });
+  } catch {
+    throw Object.assign(
+      new Error("Не вдалося з'єднатися з сервісом розшифровки VIN. Спробуйте ще раз."),
+      { status: 502 },
+    );
+  }
   if (!resp.ok) {
     throw Object.assign(new Error(`VIN-сервіс повернув HTTP ${resp.status}`), { status: 502 });
   }
@@ -435,66 +502,77 @@ async function fetchFromVin(vin: string) {
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: responseCorsHeaders });
+    return new Response("ok", { headers: buildCorsHeaders(req) });
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ error: "Method not allowed" }, 405);
-  }
-
-  const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
-  const publishableKey = getEnvKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
-  const secretKey = getEnvKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
-
-  const authHeader = req.headers.get("Authorization") || "";
-  if (!authHeader.startsWith("Bearer ")) {
-    return jsonResponse({ error: "Потрібна авторизація менеджера", code: "AUTH_EXPIRED" }, 401);
-  }
-  const token = authHeader.slice(7).trim();
-  if (!token) {
-    return jsonResponse({ error: "Потрібна авторизація менеджера", code: "AUTH_EXPIRED" }, 401);
-  }
-
-  const supabaseUserClient = createClient(supabaseUrl, publishableKey, {
-    global: { headers: { Authorization: authHeader } },
-  });
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabaseUserClient.auth.getUser(token);
-  if (authError || !user) {
-    return jsonResponse({ error: "Сесія авторизації недійсна або завершена", code: "AUTH_EXPIRED" }, 401);
-  }
-
-  const { data: isAdmin, error: adminErr } = await supabaseUserClient.rpc("check_lube_admin");
-  if (adminErr || isAdmin !== true) {
-    return jsonResponse({ error: "Доступ дозволено лише менеджерам майданчика" }, 403);
-  }
-
-  let payload: Record<string, unknown> = {};
-  try {
-    payload = (await req.json()) as Record<string, unknown>;
-  } catch {
-    return jsonResponse({ error: "Некоректний формат запиту" }, 400);
-  }
-
-  const rawInput = cleanText(payload.input);
-  const uploadPhotos = payload.uploadPhotos !== false;
-  const target = parseImportTarget(rawInput);
-
-  if (!target) {
-    return jsonResponse(
-      { error: "Вставте коректне посилання на auto.ria.com або 17-значний VIN-код" },
-      400,
-    );
+    return jsonResponse(req, { error: "Method not allowed" }, 405);
   }
 
   try {
+    const origin = (req.headers.get("Origin") || "").trim();
+    if (origin && !isAllowedOrigin(origin)) {
+      return jsonResponse(req, { error: "Заборонене джерело запиту (Origin)" }, 403);
+    }
+
+    const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").trim();
+    const publishableKey = getEnvKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY").trim();
+    const secretKey = getEnvKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY").trim();
+
+    if (!supabaseUrl || !publishableKey) {
+      return jsonResponse(req, { error: "Сервер імпорту не налаштовано (відсутні ключі Supabase)" }, 500);
+    }
+
+    const authHeader = req.headers.get("Authorization") || "";
+    if (!authHeader.startsWith("Bearer ")) {
+      return jsonResponse(req, { error: "Потрібна авторизація менеджера", code: "AUTH_EXPIRED" }, 401);
+    }
+    const token = authHeader.slice(7).trim();
+    if (!token) {
+      return jsonResponse(req, { error: "Потрібна авторизація менеджера", code: "AUTH_EXPIRED" }, 401);
+    }
+
+    const supabaseUserClient = createClient(supabaseUrl, publishableKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabaseUserClient.auth.getUser(token);
+    if (authError || !user) {
+      return jsonResponse(req, { error: "Сесія авторизації недійсна або завершена", code: "AUTH_EXPIRED" }, 401);
+    }
+
+    const { data: isAdmin, error: adminErr } = await supabaseUserClient.rpc("check_lube_admin");
+    if (adminErr || isAdmin !== true) {
+      return jsonResponse(req, { error: "Доступ дозволено лише менеджерам майданчика" }, 403);
+    }
+
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = (await req.json()) as Record<string, unknown>;
+    } catch {
+      return jsonResponse(req, { error: "Некоректний формат запиту" }, 400);
+    }
+
+    const rawInput = cleanText(payload.input);
+    const uploadPhotos = payload.uploadPhotos !== false;
+    const target = parseImportTarget(rawInput);
+
+    if (!target) {
+      return jsonResponse(
+        req,
+        { error: "Вставте коректне посилання на auto.ria.com або 17-значний VIN-код" },
+        400,
+      );
+    }
+
     if (target.kind === "autoria") {
       const riaApiKey = cleanText(Deno.env.get("RIA_API_KEY"));
       if (!riaApiKey) {
         return jsonResponse(
+          req,
           {
             code: "MISSING_RIA_KEY",
             error: "Додайте безкоштовний API-ключ AUTO.RIA (RIA_API_KEY) у Supabase → Edge Functions → Secrets",
@@ -505,16 +583,16 @@ Deno.serve(async (req: Request) => {
 
       const supabaseAdmin = secretKey ? createClient(supabaseUrl, secretKey) : null;
       const result = await fetchFromAutoRia(target.autoId, riaApiKey, uploadPhotos, supabaseAdmin, supabaseUrl);
-      return jsonResponse(result, 200);
+      return jsonResponse(req, result, 200);
     }
 
     const vinResult = await fetchFromVin(target.vin);
-    return jsonResponse(vinResult, 200);
+    return jsonResponse(req, vinResult, 200);
   } catch (err) {
     const status = typeof (err as { status?: number }).status === "number"
       ? (err as { status: number }).status
       : 500;
-    const message = err instanceof Error ? err.message : "Не вдалося отримати дані автомобіля";
-    return jsonResponse({ error: message }, status);
+    const message = sanitizeErrorMessage(err instanceof Error ? err.message : "");
+    return jsonResponse(req, { error: message }, status);
   }
 });
