@@ -396,6 +396,21 @@
     } catch (e) {}
   }
 
+  function isLocalOfflineHost() {
+    try {
+      if (typeof window === "undefined" || !window.location) return false;
+      var host = String(window.location.hostname || "").toLowerCase();
+      return (
+        window.location.protocol === "file:" ||
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host === ""
+      );
+    } catch (e) {
+      return false;
+    }
+  }
+
   function getLocalPassword() {
     try {
       if (typeof localStorage !== "undefined") {
@@ -403,13 +418,12 @@
         if (custom) return custom;
       }
     } catch (e) {}
-    var cfg = getBaseConfig();
-    return cfg.adminLocalPassword || "lubeavto2026";
+    return "";
   }
 
   function setLocalPassword(newPass) {
-    if (!newPass || String(newPass).trim().length < 4) {
-      throw new Error("Пароль має містити щонайменше 4 символи");
+    if (!newPass || String(newPass).trim().length < 6) {
+      throw new Error("Пароль має містити щонайменше 6 символів");
     }
     if (typeof localStorage !== "undefined") {
       localStorage.setItem(LS_LOCAL_PASS, String(newPass).trim());
@@ -644,8 +658,19 @@
     }
 
     return new Promise(function (resolve, reject) {
+      if (!isLocalOfflineHost()) {
+        reject(new Error("Серверна авторизація Supabase не налаштована"));
+        return;
+      }
+      var entered = String(creds.password || "").trim();
       var expected = getLocalPassword();
-      if (String(creds.password || "") !== expected) {
+      if (!expected) {
+        if (entered.length < 6) {
+          reject(new Error("Задайте локальний пароль (мінімум 6 символів)"));
+          return;
+        }
+        setLocalPassword(entered);
+      } else if (entered !== expected) {
         reject(new Error("Невірний пароль"));
         return;
       }
@@ -1060,13 +1085,15 @@
 
   function buildExportDataJs(config, cars) {
     var cleanCars = (Array.isArray(cars) ? cars : []).map(normalizeCar);
+    var cleanConfig = Object.assign({}, config || {});
+    delete cleanConfig.adminLocalPassword;
     return (
       "/**\n" +
       " * Конфігурація сайту та база автомобілів майданчика «Любе Авто Мостиська».\n" +
       " * Згенеровано в кабінеті менеджера. Повний список локацій зберігається у js/locations.js.\n" +
       " */\n" +
       "window.LUBE_AVTO_CONFIG = " +
-      JSON.stringify(config, null, 2) +
+      JSON.stringify(cleanConfig, null, 2) +
       ";\n\n" +
       "/**\n" +
       " * Автомобілі на майданчику.\n" +

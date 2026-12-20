@@ -24,8 +24,6 @@ window.LUBE_AVTO_CONFIG = {
   ratesSource: "Вручну",
   ratesExchangeDate: "",
 
-  adminLocalPassword: "lubeavto2026",
-
   supabase: {
     url: "https://dcmzwmlsgweegikmteem.supabase.co",
     anonKey: "sb_publishable_3vPXVBKdvlDtUGiAYmwbEQ_D5-0pz7l",
