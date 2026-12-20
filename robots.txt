@@ -1,4 +1,7 @@
 User-agent: *
 Allow: /
+Disallow: /admin.html
+Disallow: /supabase-setup.sql
+Disallow: /supabase-analytics.sql
 
 Sitemap: https://lubeavtomostyska.com.ua/sitemap.xml

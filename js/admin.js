@@ -270,7 +270,12 @@
       els.modePill.classList.remove("is-cloud");
       els.loginEmailWrap.hidden = true;
       els.loginEmail.required = false;
-      els.loginLocalHint.hidden = false;
+      if (els.loginLocalHint) {
+        els.loginLocalHint.textContent = store.getLocalPassword && store.getLocalPassword()
+          ? "Локальний офлайн-режим (localhost): введіть ваш локальний пароль."
+          : "Локальний офлайн-режим (localhost): введіть пароль від 6 символів, щоб задати його для цього браузера.";
+        els.loginLocalHint.hidden = false;
+      }
       els.localPassSetting.hidden = false;
       els.resetLocalBtn.hidden = false;
       if (els.syncCloudBtn) els.syncCloudBtn.hidden = true;
