@@ -12,6 +12,8 @@
   var LS_FALLBACK_SETTINGS = "lubeavto_settings_fallback_v1";
   var LS_ANALYTICS_IGNORE = "lubeavto_analytics_ignore_v1";
   var LS_ARCHIVED_TIMESTAMPS = "lubeavto_archived_ts_v1";
+  var LS_REMEMBER_PREF = "lubeavto_admin_remember_pref_v1";
+  var LS_REMEMBER_EMAIL = "lubeavto_admin_remember_email_v1";
   var analyticsRpcMissing = false;
   var archivedAtColumnMissing = false;
 
@@ -437,23 +439,107 @@
     });
   }
 
-  // Session management
-  function getSession() {
+  // Session management ("Remember me" -> localStorage; single browser session -> sessionStorage)
+  function getRememberMe() {
     try {
-      if (typeof sessionStorage === "undefined") return null;
-      var raw = sessionStorage.getItem(LS_SESSION);
-      return raw ? JSON.parse(raw) : null;
+      if (typeof localStorage === "undefined") return true;
+      var raw = localStorage.getItem(LS_REMEMBER_PREF);
+      return raw === null ? true : raw === "1";
     } catch (e) {
-      return null;
+      return true;
     }
   }
 
-  function setSession(session) {
+  function setRememberMe(flag) {
     try {
-      if (typeof sessionStorage === "undefined") return;
-      if (!session) sessionStorage.removeItem(LS_SESSION);
-      else sessionStorage.setItem(LS_SESSION, JSON.stringify(session));
+      if (typeof localStorage === "undefined") return;
+      localStorage.setItem(LS_REMEMBER_PREF, flag ? "1" : "0");
     } catch (e) {}
+  }
+
+  function getRememberedEmail() {
+    try {
+      if (typeof localStorage === "undefined") return "";
+      return String(localStorage.getItem(LS_REMEMBER_EMAIL) || "").trim();
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function setRememberedEmail(email) {
+    try {
+      if (typeof localStorage === "undefined") return;
+      var clean = String(email || "").trim();
+      if (clean) localStorage.setItem(LS_REMEMBER_EMAIL, clean);
+      else localStorage.removeItem(LS_REMEMBER_EMAIL);
+    } catch (e) {}
+  }
+
+  function getSession() {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        var tabRaw = sessionStorage.getItem(LS_SESSION);
+        if (tabRaw) {
+          var tabParsed = JSON.parse(tabRaw);
+          if (tabParsed && typeof tabParsed === "object") {
+            tabParsed.remember = Boolean(tabParsed.remember);
+            return tabParsed;
+          }
+        }
+      }
+    } catch (e) {}
+
+    try {
+      if (typeof localStorage !== "undefined") {
+        var persistedRaw = localStorage.getItem(LS_SESSION);
+        if (persistedRaw) {
+          var persistedParsed = JSON.parse(persistedRaw);
+          if (persistedParsed && typeof persistedParsed === "object") {
+            persistedParsed.remember = true;
+            return persistedParsed;
+          }
+        }
+      }
+    } catch (e) {}
+
+    return null;
+  }
+
+  function setSession(session) {
+    if (!session) {
+      try {
+        if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(LS_SESSION);
+      } catch (e) {}
+      try {
+        if (typeof localStorage !== "undefined") localStorage.removeItem(LS_SESSION);
+      } catch (e) {}
+      return;
+    }
+
+    var remember = Boolean(session.remember);
+    var payload = JSON.stringify(Object.assign({}, session, { remember: remember }));
+
+    if (remember) {
+      try {
+        if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(LS_SESSION);
+      } catch (e) {}
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem(LS_SESSION, payload);
+          return;
+        }
+      } catch (e) {}
+      try {
+        if (typeof sessionStorage !== "undefined") sessionStorage.setItem(LS_SESSION, payload);
+      } catch (e) {}
+    } else {
+      try {
+        if (typeof localStorage !== "undefined") localStorage.removeItem(LS_SESSION);
+      } catch (e) {}
+      try {
+        if (typeof sessionStorage !== "undefined") sessionStorage.setItem(LS_SESSION, payload);
+      } catch (e) {}
+    }
   }
 
   function isLocalOfflineHost() {
@@ -569,18 +655,27 @@
       body: JSON.stringify({ refresh_token: session.refreshToken })
     })
       .then(function (res) {
-        if (!res.ok) throw new Error("Session refresh failed");
+        if (!res.ok) {
+          var rejectErr = new Error("Session refresh failed");
+          if (res.status === 400 || res.status === 401 || res.status === 403) {
+            rejectErr.authRejected = true;
+          }
+          throw rejectErr;
+        }
         return res.json();
       })
       .then(function (data) {
         if (!data || !data.access_token) {
-          throw new Error("Session refresh failed");
+          var badDataErr = new Error("Session refresh failed");
+          badDataErr.authRejected = true;
+          throw badDataErr;
         }
         var nextSess = {
           mode: "supabase",
           email: (data.user && data.user.email) || session.email,
           accessToken: data.access_token,
-          refreshToken: data.refresh_token || session.refreshToken
+          refreshToken: data.refresh_token || session.refreshToken,
+          remember: Boolean(session.remember)
         };
         setSession(nextSess);
         return nextSess;
@@ -610,9 +705,14 @@
         setSession(null);
         return Promise.reject(createAuthExpiredError());
       }
-      return refreshSupabaseSession(session.accessToken).catch(function () {
-        setSession(null);
-        throw createAuthExpiredError();
+      return refreshSupabaseSession(session.accessToken).catch(function (err) {
+        if (err && err.authRejected) {
+          setSession(null);
+          throw createAuthExpiredError();
+        }
+        var netErr = new Error("Не вдалося перевірити сесію (перевірте інтернет-з'єднання та оновіть сторінку).");
+        netErr.code = "NETWORK_OFFLINE";
+        throw netErr;
       });
     }
     return Promise.resolve(session);
@@ -671,9 +771,14 @@
               .then(function () {
                 return supabaseFetch(path, opts, true);
               })
-              .catch(function () {
-                setSession(null);
-                throw createAuthExpiredError();
+              .catch(function (refreshErr) {
+                if (refreshErr && refreshErr.authRejected) {
+                  setSession(null);
+                  throw createAuthExpiredError();
+                }
+                var netErr = new Error("Тимчасова помилка мережі під час оновлення сесії. Спробуйте ще раз.");
+                netErr.code = "NETWORK_OFFLINE";
+                throw netErr;
               });
           }
 
@@ -717,24 +822,30 @@
 
   function login(credentials) {
     var creds = credentials || {};
+    var remember = Boolean(creds.remember);
+    setRememberMe(remember);
     var sb = getSupabaseConfig();
 
     if (sb.configured) {
+      var cleanInputEmail = String(creds.email || "").trim();
       return supabaseFetch("/auth/v1/token?grant_type=password", {
         method: "POST",
         body: JSON.stringify({
-          email: String(creds.email || "").trim(),
+          email: cleanInputEmail,
           password: String(creds.password || "")
         })
       }).then(function (data) {
+        var resolvedEmail = (data.user && data.user.email) || cleanInputEmail;
         var sess = {
           mode: "supabase",
-          email: (data.user && data.user.email) || creds.email,
+          email: resolvedEmail,
           accessToken: data.access_token,
-          refreshToken: data.refresh_token
+          refreshToken: data.refresh_token,
+          remember: remember
         };
         setSession(sess);
         return verifyAdminAccess().then(function () {
+          setRememberedEmail(remember ? resolvedEmail : "");
           try {
             if (typeof localStorage !== "undefined" && localStorage.getItem(LS_ANALYTICS_IGNORE) === null) {
               localStorage.setItem(LS_ANALYTICS_IGNORE, "1");
@@ -762,7 +873,7 @@
         reject(new Error("Невірний пароль"));
         return;
       }
-      var sess = { mode: "local", email: "Менеджер (локальний режим)" };
+      var sess = { mode: "local", email: "Менеджер (локальний режим)", remember: remember };
       setSession(sess);
       try {
         if (typeof localStorage !== "undefined" && localStorage.getItem(LS_ANALYTICS_IGNORE) === null) {
@@ -1823,6 +1934,8 @@
     normalizeCar: normalizeCar,
     mergeCustomCatalog: mergeCustomCatalog,
     getSession: getSession,
+    getRememberMe: getRememberMe,
+    getRememberedEmail: getRememberedEmail,
     ensureValidSession: ensureValidSupabaseSession,
     verifyAdminAccess: verifyAdminAccess,
     getLocalPassword: getLocalPassword,

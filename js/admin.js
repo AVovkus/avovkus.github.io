@@ -91,6 +91,8 @@
     els.loginEmailWrap = document.getElementById("login-email-wrap");
     els.loginEmail = document.getElementById("login-email");
     els.loginPassword = document.getElementById("login-password");
+    els.loginRemember = document.getElementById("login-remember");
+    els.loginSubmitBtn = document.getElementById("login-submit-btn");
     els.loginLocalHint = document.getElementById("login-local-hint");
     els.loginError = document.getElementById("login-error");
 
@@ -3069,6 +3071,13 @@
     els.dashboardView.hidden = true;
     els.logoutBtn.hidden = true;
     setPasswordVisibility(els.loginPassword, false);
+    if (els.loginRemember && store.getRememberMe) {
+      els.loginRemember.checked = store.getRememberMe();
+    }
+    if (els.loginEmail && !String(els.loginEmail.value || "").trim() && store.getRememberedEmail) {
+      var savedEmail = store.getRememberedEmail();
+      if (savedEmail) els.loginEmail.value = savedEmail;
+    }
   }
 
   function bindEvents() {
@@ -3084,10 +3093,15 @@
     els.loginForm.addEventListener("submit", function (e) {
       e.preventDefault();
       els.loginError.hidden = true;
+      if (els.loginSubmitBtn) {
+        els.loginSubmitBtn.disabled = true;
+        els.loginSubmitBtn.textContent = "Вхід...";
+      }
       store
         .login({
           email: els.loginEmail.value,
-          password: els.loginPassword.value
+          password: els.loginPassword.value,
+          remember: els.loginRemember ? Boolean(els.loginRemember.checked) : false
         })
         .then(function () {
           els.loginPassword.value = "";
@@ -3097,6 +3111,12 @@
         .catch(function (err) {
           els.loginError.textContent = err.message || "Помилка входу";
           els.loginError.hidden = false;
+        })
+        .then(function () {
+          if (els.loginSubmitBtn) {
+            els.loginSubmitBtn.disabled = false;
+            els.loginSubmitBtn.textContent = "Увійти в кабінет";
+          }
         });
     });
 
@@ -3894,6 +3914,7 @@
     var sb = store.getSupabaseConfig();
     if (sess && sb.configured && sess.mode === "supabase") {
       if (store.ensureValidSession) {
+        els.loginView.hidden = true;
         store
           .ensureValidSession()
           .then(function () {
