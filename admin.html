@@ -17,7 +17,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/admin.css?v=20261220b" />
+  <link rel="stylesheet" href="css/admin.css?v=20261230a" />
 </head>
 <body>
   <header class="admin-header">
@@ -100,6 +100,9 @@
         <div class="admin-tabs" role="tablist" aria-label="Розділи кабінету менеджера">
           <button type="button" class="admin-tab is-active" id="tab-cars" data-tab="cars" role="tab" aria-selected="true" aria-controls="panel-cars">
             Авто на майданчику (<span id="tab-cars-count">0</span>)
+          </button>
+          <button type="button" class="admin-tab" id="tab-archive" data-tab="archive" role="tab" aria-selected="false" aria-controls="panel-archive">
+            Архів (<span id="tab-archive-count">0</span>)
           </button>
           <button type="button" class="admin-tab" id="tab-analytics" data-tab="analytics" role="tab" aria-selected="false" aria-controls="panel-analytics">
             Статистика
@@ -267,7 +270,8 @@
                     <option value="В наявності">В наявності</option>
                     <option value="В дорозі">В дорозі</option>
                     <option value="Бронь">Бронь</option>
-                    <option value="Продано">Продано</option>
+                    <option value="Продано">Продано (в архів)</option>
+                    <option value="Архів">В архів</option>
                   </select>
                 </div>
               </div>
@@ -547,6 +551,72 @@
           </div>
         </div>
 
+        <!-- Вкладка 1б: Архів авто -->
+        <div class="tab-panel" id="panel-archive" role="tabpanel" aria-labelledby="tab-archive" hidden>
+          <div class="panel-card">
+            <div class="panel-card__head">
+              <div>
+                <h2 class="panel-card__title">Архів автомобілів</h2>
+                <p class="panel-subdesc">Авто з архіву приховані з публічних сторінок сайту. Тут їх можна відновити назад на вітрину або видалити назавжди разом із фото.</p>
+              </div>
+              <input
+                type="search"
+                id="admin-archive-search"
+                class="search-compact"
+                placeholder="Пошук в архіві..."
+                aria-label="Пошук серед авто в архіві"
+              />
+            </div>
+
+            <div class="admin-filter-wrap">
+              <div class="filter-bar filter-bar--archive" id="admin-archive-filters" role="search" aria-label="Фільтри автомобілів в архіві">
+                <label class="filter-slot">
+                  <span class="filter-slot__label">Марка</span>
+                  <select id="archive-filter-brand" name="brand" class="filter-slot__control">
+                    <option value="all">Усі марки</option>
+                  </select>
+                </label>
+
+                <label class="filter-slot">
+                  <span class="filter-slot__label">Статус в архіві</span>
+                  <select id="archive-filter-reason" name="reason" class="filter-slot__control">
+                    <option value="all">Усі в архіві</option>
+                    <option value="архів">В архіві</option>
+                    <option value="продано">Продано</option>
+                  </select>
+                </label>
+
+                <label class="filter-slot">
+                  <span class="filter-slot__label">Паливо</span>
+                  <select id="archive-filter-fuel" name="fuel" class="filter-slot__control">
+                    <option value="all">Будь-яке</option>
+                  </select>
+                </label>
+
+                <label class="filter-slot">
+                  <span class="filter-slot__label">Сортування</span>
+                  <select id="archive-filter-sort" name="sort" class="filter-slot__control">
+                    <option value="default">Спочатку новіші в архіві</option>
+                    <option value="price-asc">Спочатку дешевші</option>
+                    <option value="price-desc">Спочатку дорожчі</option>
+                    <option value="year-desc">Спочатку новіші за роком</option>
+                    <option value="mileage-asc">Менший пробіг</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="filter-meta">
+                <p class="filter-meta__count" id="admin-archive-count" aria-live="polite"></p>
+                <button type="button" class="filter-reset-btn" id="archive-reset-filters-btn" hidden>
+                  ✕ Скинути фільтри
+                </button>
+              </div>
+            </div>
+
+            <div class="admin-cars-list" id="admin-archive-list"></div>
+          </div>
+        </div>
+
         <!-- Вкладка 2: Контакти та курси -->
         <div class="tab-panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
           <form class="panel-card settings-card" id="settings-form">
@@ -810,9 +880,9 @@
 
   <div class="toast" id="admin-toast" role="status" aria-live="polite" hidden></div>
 
-  <script defer src="js/data.js?v=20261220b"></script>
-  <script defer src="js/vehicles.js?v=20261220b"></script>
-  <script defer src="js/store.js?v=20261220b"></script>
-  <script defer src="js/admin.js?v=20261220b"></script>
+  <script defer src="js/data.js?v=20261230a"></script>
+  <script defer src="js/vehicles.js?v=20261230a"></script>
+  <script defer src="js/store.js?v=20261230a"></script>
+  <script defer src="js/admin.js?v=20261230a"></script>
 </body>
 </html>

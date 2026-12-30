@@ -11,7 +11,9 @@
   var LS_FALLBACK_CARS = "lubeavto_cars_fallback_v1";
   var LS_FALLBACK_SETTINGS = "lubeavto_settings_fallback_v1";
   var LS_ANALYTICS_IGNORE = "lubeavto_analytics_ignore_v1";
+  var LS_ARCHIVED_TIMESTAMPS = "lubeavto_archived_ts_v1";
   var analyticsRpcMissing = false;
+  var archivedAtColumnMissing = false;
 
   var FUEL_TO_TYPE = {
     "Бензин": "petrol",
@@ -57,6 +59,35 @@
   function getYouTubeThumbUrl(src) {
     var id = extractYouTubeId(src);
     return id ? "https://img.youtube.com/vi/" + id + "/hqdefault.jpg" : null;
+  }
+
+  function isArchivedStatus(status) {
+    var s = String(status || "").trim().toLowerCase();
+    return s === "архів" || s === "продано";
+  }
+
+  function isArchivedCar(car) {
+    if (!car) return false;
+    if (car.isArchived === true) return true;
+    return isArchivedStatus(car.status);
+  }
+
+  function getLocalArchivedTimestamp(carId) {
+    if (!carId) return null;
+    var map = lsGetJson(LS_ARCHIVED_TIMESTAMPS);
+    return map && typeof map[carId] === "string" ? map[carId] : null;
+  }
+
+  function setLocalArchivedTimestamp(carId, isoVal) {
+    if (!carId) return;
+    var map = lsGetJson(LS_ARCHIVED_TIMESTAMPS);
+    if (!map || typeof map !== "object") map = {};
+    if (isoVal) {
+      map[carId] = String(isoVal);
+    } else {
+      delete map[carId];
+    }
+    lsSetJson(LS_ARCHIVED_TIMESTAMPS, map);
   }
 
   function sanitizeMediaUrl(rawUrl) {
@@ -111,8 +142,17 @@
         ? parsedOldPrice
         : null;
 
+    var carId = String(c.id || "car-" + Date.now() + "-" + (index || 0));
+    var statusStr = String(c.status || "В наявності").trim() || "В наявності";
+    var archived = isArchivedStatus(statusStr);
+    var rawArchivedAt = c.archivedAt != null ? c.archivedAt : c.archived_at;
+    var archivedAt = archived
+      ? String(rawArchivedAt || getLocalArchivedTimestamp(carId) || "") || null
+      : null;
+    var createdAt = String(c.createdAt || c.created_at || "");
+
     return {
-      id: String(c.id || "car-" + Date.now() + "-" + (index || 0)),
+      id: carId,
       brand: String(c.brand || "").trim(),
       model: String(c.model || "").trim(),
       title: String(c.title || ((c.brand || "") + " " + (c.model || "")).trim() || "Авто"),
@@ -130,7 +170,10 @@
       bodyType: String(c.bodyType || c.body_type || ""),
       vehicleType: String(c.vehicleType || c.vehicle_type || "passenger"),
       color: String(c.color || ""),
-      status: String(c.status || "В наявності"),
+      status: statusStr,
+      isArchived: archived,
+      archivedAt: archivedAt,
+      createdAt: createdAt,
       image: cover,
       images: images,
       description: String(c.description || ""),
@@ -138,9 +181,9 @@
     };
   }
 
-  function toSupabaseRow(car, index) {
+  function toSupabaseRow(car, index, omitArchivedAt) {
     var n = normalizeCar(car, index);
-    return {
+    var row = {
       id: n.id,
       brand: n.brand,
       model: n.model,
@@ -165,6 +208,10 @@
       description: n.description,
       sort_order: typeof n.sortOrder === "number" ? n.sortOrder : index || 0
     };
+    if (!omitArchivedAt && !archivedAtColumnMissing) {
+      row.archived_at = n.isArchived ? (n.archivedAt || new Date().toISOString()) : null;
+    }
+    return row;
   }
 
   function getSupabaseConfig() {
@@ -741,16 +788,26 @@
     }
   }
 
-  function loadPublicState() {
+  function loadPublicState(opts) {
+    var options = opts || {};
+    var includeArchived = Boolean(options.includeArchived);
+    var useAuth = Boolean(options.useAuth || includeArchived);
     var baseConfig = getBaseConfig();
     var baseCars = getBaseCars();
     var sb = getSupabaseConfig();
 
     if (sb.configured) {
+      var carsFetch = supabaseFetch("/rest/v1/cars?select=*&order=sort_order.asc,created_at.desc", {
+        useAuth: useAuth
+      }).catch(function (err) {
+        if (useAuth && err && (err.code === "AUTH_EXPIRED" || err.code === "ACCESS_DENIED")) {
+          throw err;
+        }
+        return null;
+      });
+
       return Promise.all([
-        supabaseFetch("/rest/v1/cars?select=*&order=sort_order.asc,created_at.desc").catch(function () {
-          return null;
-        }),
+        carsFetch,
         supabaseFetch("/rest/v1/site_settings?id=eq.main&select=payload").catch(function () {
           return null;
         })
@@ -766,6 +823,12 @@
               ? baseCars
               : [];
 
+        if (!includeArchived) {
+          resolvedCars = resolvedCars.filter(function (c) {
+            return !isArchivedCar(c);
+          });
+        }
+
         return {
           config: mergeConfig(baseConfig, patch),
           cars: resolvedCars,
@@ -779,9 +842,15 @@
     return Promise.all([getStoredLocalCars(), getStoredLocalSettings()]).then(function (results) {
       var localCars = results[0];
       var localSettings = results[1];
+      var resolvedLocal = localCars !== null ? localCars : baseCars;
+      if (!includeArchived) {
+        resolvedLocal = resolvedLocal.filter(function (c) {
+          return !isArchivedCar(c);
+        });
+      }
       return {
         config: mergeConfig(baseConfig, localSettings),
-        cars: localCars !== null ? localCars : baseCars,
+        cars: resolvedLocal,
         source: localCars !== null || localSettings !== null ? "local" : "default"
       };
     });
@@ -875,35 +944,67 @@
     return null;
   }
 
+  function isMissingArchivedAtColumnError(err) {
+    var code = String((err && err.code) || "");
+    var msg = String((err && err.message) || "").toLowerCase();
+    return msg.indexOf("archived_at") !== -1 || (code === "PGRST204" && msg.indexOf("column") !== -1);
+  }
+
   function upsertCar(car, existingCars, opts) {
     var sb = getSupabaseConfig();
+    var prevCar = findCarById(existingCars, car && car.id);
     var normalized = normalizeCar(car);
+    if (normalized.isArchived) {
+      if (!normalized.archivedAt) {
+        normalized.archivedAt =
+          (prevCar && prevCar.isArchived && prevCar.archivedAt) || new Date().toISOString();
+      }
+      setLocalArchivedTimestamp(normalized.id, normalized.archivedAt);
+    } else {
+      normalized.archivedAt = null;
+      setLocalArchivedTimestamp(normalized.id, null);
+    }
     var skipStorageCleanup = Boolean(opts && opts.skipStorageCleanup);
 
     if (sb.configured) {
-      var prevCar = findCarById(existingCars, normalized.id);
       var removedNames = !skipStorageCleanup && prevCar
         ? getUnusedCarStorageNames(prevCar, normalized, existingCars)
         : [];
-      var row = toSupabaseRow(normalized, normalized.sortOrder);
-      return supabaseFetch("/rest/v1/cars?on_conflict=id", {
-        method: "POST",
-        useAuth: true,
-        headers: {
-          Prefer: "resolution=merge-duplicates,return=representation"
-        },
-        body: JSON.stringify(row)
-      }).then(function (rows) {
-        var saved = Array.isArray(rows) && rows[0] ? normalizeCar(rows[0]) : normalized;
-        if (removedNames.length > 0) {
-          return deleteStorageObjects(removedNames)
-            .catch(function () {})
-            .then(function () {
-              return saved;
-            });
-        }
-        return saved;
-      });
+
+      function postCarRow(omitArchivedCol) {
+        var row = toSupabaseRow(normalized, normalized.sortOrder, omitArchivedCol);
+        return supabaseFetch("/rest/v1/cars?on_conflict=id", {
+          method: "POST",
+          useAuth: true,
+          headers: {
+            Prefer: "resolution=merge-duplicates,return=representation"
+          },
+          body: JSON.stringify(row)
+        });
+      }
+
+      return postCarRow(false)
+        .catch(function (err) {
+          if (!archivedAtColumnMissing && isMissingArchivedAtColumnError(err)) {
+            archivedAtColumnMissing = true;
+            return postCarRow(true);
+          }
+          throw err;
+        })
+        .then(function (rows) {
+          var saved = Array.isArray(rows) && rows[0] ? normalizeCar(rows[0]) : normalized;
+          if (saved.isArchived && !saved.archivedAt && normalized.archivedAt) {
+            saved.archivedAt = normalized.archivedAt;
+          }
+          if (removedNames.length > 0) {
+            return deleteStorageObjects(removedNames)
+              .catch(function () {})
+              .then(function () {
+                return saved;
+              });
+          }
+          return saved;
+        });
     }
 
     var current = Array.isArray(existingCars) ? existingCars.slice() : getBaseCars();
@@ -1154,7 +1255,11 @@
   }
 
   function buildExportDataJs(config, cars) {
-    var cleanCars = (Array.isArray(cars) ? cars : []).map(normalizeCar);
+    var cleanCars = (Array.isArray(cars) ? cars : [])
+      .map(normalizeCar)
+      .filter(function (c) {
+        return !isArchivedCar(c);
+      });
     var cleanConfig = Object.assign({}, config || {});
     delete cleanConfig.adminLocalPassword;
     return (
@@ -1711,6 +1816,8 @@
     getSupabaseConfig: getSupabaseConfig,
     extractYouTubeId: extractYouTubeId,
     isVideoUrl: isVideoUrl,
+    isArchivedStatus: isArchivedStatus,
+    isArchivedCar: isArchivedCar,
     getYouTubeEmbedUrl: getYouTubeEmbedUrl,
     getYouTubeThumbUrl: getYouTubeThumbUrl,
     normalizeCar: normalizeCar,

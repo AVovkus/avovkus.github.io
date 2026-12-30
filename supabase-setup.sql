@@ -30,10 +30,12 @@ create table if not exists public.cars (
   images jsonb not null default '[]'::jsonb,
   description text default '',
   sort_order integer not null default 0,
+  archived_at timestamptz default null,
   created_at timestamptz not null default now()
 );
 
 alter table public.cars add column if not exists old_price_usd numeric default null;
+alter table public.cars add column if not exists archived_at timestamptz default null;
 
 do $$
 begin
@@ -102,6 +104,7 @@ grant select on public.site_settings to anon, authenticated;
 grant insert, update, delete on public.site_settings to authenticated;
 
 drop policy if exists "Public read cars" on public.cars;
+drop policy if exists "Admin read all cars" on public.cars;
 drop policy if exists "Public read site_settings" on public.site_settings;
 drop policy if exists "Authenticated manage cars" on public.cars;
 drop policy if exists "Authenticated manage site_settings" on public.site_settings;
@@ -114,10 +117,16 @@ drop policy if exists "Admin insert site_settings" on public.site_settings;
 drop policy if exists "Admin update site_settings" on public.site_settings;
 drop policy if exists "Admin delete site_settings" on public.site_settings;
 
--- Публічне читання для всіх відвідувачів сайту
+-- Публічне читання активних авто для відвідувачів (архівні та продані приховані)
 create policy "Public read cars"
   on public.cars for select
-  using (true);
+  using (lower(btrim(coalesce(status, ''))) not in ('архів', 'продано'));
+
+-- Менеджер бачить усі авто включно з архівом
+create policy "Admin read all cars"
+  on public.cars for select
+  to authenticated
+  using (private.is_lube_admin());
 
 create policy "Public read site_settings"
   on public.site_settings for select
@@ -607,7 +616,8 @@ begin
       select coalesce(nullif(btrim(c.title), ''), v_car_title)
         into v_db_title
       from public.cars c
-      where c.id = v_car_id;
+      where c.id = v_car_id
+        and lower(btrim(coalesce(c.status, ''))) not in ('архів', 'продано');
       if not found then
         return false;
       end if;

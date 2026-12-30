@@ -55,6 +55,12 @@
       minPrice: 0,
       maxPrice: 50000
     },
+    archiveFilters: {
+      brand: "all",
+      reason: "all",
+      fuel: "all",
+      sort: "default"
+    },
     analyticsDays: 30,
     analyticsLoading: false,
     analyticsLoaded: false,
@@ -90,7 +96,9 @@
 
     els.tabs = document.querySelectorAll(".admin-tab");
     els.tabCarsCount = document.getElementById("tab-cars-count");
+    els.tabArchiveCount = document.getElementById("tab-archive-count");
     els.panelCars = document.getElementById("panel-cars");
+    els.panelArchive = document.getElementById("panel-archive");
     els.panelAnalytics = document.getElementById("panel-analytics");
     els.panelSettings = document.getElementById("panel-settings");
     els.panelDeploy = document.getElementById("panel-deploy");
@@ -199,6 +207,15 @@
     els.resetFiltersBtn = document.getElementById("admin-reset-filters-btn");
     els.carsList = document.getElementById("admin-cars-list");
 
+    els.archiveSearch = document.getElementById("admin-archive-search");
+    els.archiveFilterBrand = document.getElementById("archive-filter-brand");
+    els.archiveFilterReason = document.getElementById("archive-filter-reason");
+    els.archiveFilterFuel = document.getElementById("archive-filter-fuel");
+    els.archiveFilterSort = document.getElementById("archive-filter-sort");
+    els.archiveCount = document.getElementById("admin-archive-count");
+    els.archiveResetFiltersBtn = document.getElementById("archive-reset-filters-btn");
+    els.archiveList = document.getElementById("admin-archive-list");
+
     els.settingsForm = document.getElementById("settings-form");
     els.setPhoneDisplay = document.getElementById("set-phone-display");
     els.setPhoneHref = document.getElementById("set-phone-href");
@@ -229,6 +246,48 @@
     return ((Number(bytes) || 0) / (1024 * 1024)).toFixed(1) + " МБ";
   }
 
+  function isAdminStatusArchived(status) {
+    if (store && typeof store.isArchivedStatus === "function") {
+      return store.isArchivedStatus(status);
+    }
+    var st = String(status || "").trim().toLowerCase();
+    return st === "архів" || st === "продано";
+  }
+
+  function isAdminCarArchived(car) {
+    if (store && typeof store.isArchivedCar === "function") {
+      return store.isArchivedCar(car);
+    }
+    return Boolean(car && (car.isArchived || isAdminStatusArchived(car.status)));
+  }
+
+  function getActiveAdminCars() {
+    return (Array.isArray(state.cars) ? state.cars : []).filter(function (c) {
+      return !isAdminCarArchived(c);
+    });
+  }
+
+  function getArchivedAdminCars() {
+    return (Array.isArray(state.cars) ? state.cars : []).filter(isAdminCarArchived);
+  }
+
+  function activateAdminTab(target) {
+    if (!els.tabs) return;
+    els.tabs.forEach(function (t) {
+      var active = t.getAttribute("data-tab") === target;
+      t.classList.toggle("is-active", active);
+      t.setAttribute("aria-selected", String(active));
+    });
+    if (els.panelCars) els.panelCars.hidden = target !== "cars";
+    if (els.panelArchive) els.panelArchive.hidden = target !== "archive";
+    if (els.panelAnalytics) els.panelAnalytics.hidden = target !== "analytics";
+    if (els.panelSettings) els.panelSettings.hidden = target !== "settings";
+    if (els.panelDeploy) els.panelDeploy.hidden = target !== "deploy";
+    if (target === "analytics") {
+      fetchSiteAnalytics(false);
+    }
+  }
+
   function updateSubmitBtnState() {
     if (!els.carSubmitBtn) return;
     if (state.isSavingCar) {
@@ -239,7 +298,9 @@
       els.carSubmitBtn.textContent = "Завантаження медіа...";
     } else {
       els.carSubmitBtn.disabled = false;
-      els.carSubmitBtn.textContent = "Зберегти авто на майданчик";
+      els.carSubmitBtn.textContent = isAdminStatusArchived(els.carStatus && els.carStatus.value)
+        ? "Зберегти авто в архів"
+        : "Зберегти авто на майданчик";
     }
   }
 
@@ -1279,6 +1340,7 @@
     state.coverIndex = 0;
     renderPhotoPreviews();
     updateDiscountPreview();
+    updateSubmitBtnState();
   }
 
   function loadCarIntoForm(car) {
@@ -1309,7 +1371,11 @@
         state.editingOriginalOldPriceUsd != null ? String(state.editingOriginalOldPriceUsd) : "";
     }
     els.carFuel.value = resolveFuelOption(car.fuel);
-    els.carStatus.value = car.status;
+    var loadedStatus = String(car.status || "В наявності").trim();
+    if (loadedStatus.toLowerCase() === "архів") loadedStatus = "Архів";
+    else if (loadedStatus.toLowerCase() === "продано") loadedStatus = "Продано";
+    els.carStatus.value = loadedStatus || "В наявності";
+    if (!els.carStatus.value) els.carStatus.value = "В наявності";
     els.carEngineLabel.value = car.engineLabel;
     els.carVehicleType.value = car.vehicleType || "passenger";
     els.carTransmission.value = car.transmission;
@@ -1331,6 +1397,7 @@
     els.carFormTitle.textContent = "Редагування: " + car.title;
     els.carFormCancel.hidden = false;
     updateDiscountPreview();
+    updateSubmitBtnState();
     els.carForm.scrollIntoView({ behavior: "smooth" });
   }
 
@@ -1342,7 +1409,20 @@
     moto: "Мотоцикл"
   };
 
-  var CANONICAL_ADMIN_STATUSES = ["В наявності", "В дорозі", "Бронь", "Продано"];
+  var CANONICAL_ADMIN_STATUSES = ["В наявності", "В дорозі", "Бронь"];
+  var ACTIVE_CARD_STATUS_OPTIONS = [
+    { value: "В наявності", label: "В наявності" },
+    { value: "В дорозі", label: "В дорозі" },
+    { value: "Бронь", label: "Бронь" },
+    { value: "Продано", label: "Продано (в архів)" }
+  ];
+  var ARCHIVE_CARD_STATUS_OPTIONS = [
+    { value: "Архів", label: "В архіві" },
+    { value: "Продано", label: "Продано" },
+    { value: "В наявності", label: "↗ Відновити: В наявності" },
+    { value: "В дорозі", label: "↗ Відновити: В дорозі" },
+    { value: "Бронь", label: "↗ Відновити: Бронь" }
+  ];
 
   function getAdminCarBodyLabel(car) {
     var body = normalizeCatalogLabel(car && car.bodyType);
@@ -1386,7 +1466,7 @@
   }
 
   function computeAdminCatalogBounds() {
-    var list = Array.isArray(state.cars) ? state.cars : [];
+    var list = getActiveAdminCars();
     var fallbackMaxYear = Math.max(2026, new Date().getFullYear() + 1);
     if (list.length === 0) {
       return { minYear: 2010, maxYear: fallbackMaxYear, minPrice: 0, maxPrice: 50000 };
@@ -1545,7 +1625,7 @@
       statusMap[st.toLowerCase()] = st;
     });
 
-    (Array.isArray(state.cars) ? state.cars : []).forEach(function (car) {
+    getActiveAdminCars().forEach(function (car) {
       var rawBrand = normalizeCatalogLabel(car && car.brand);
       var brandKey = rawBrand.toLowerCase();
       if (brandKey && !brandMap[brandKey]) brandMap[brandKey] = rawBrand;
@@ -1808,7 +1888,17 @@
   }
 
   function initAdminFilterCustomSelects() {
-    [els.filterBrand, els.filterBody, els.filterFuel, els.filterStatus, els.filterSort].forEach(enhanceAdminFilterSelect);
+    [
+      els.filterBrand,
+      els.filterBody,
+      els.filterFuel,
+      els.filterStatus,
+      els.filterSort,
+      els.archiveFilterBrand,
+      els.archiveFilterReason,
+      els.archiveFilterFuel,
+      els.archiveFilterSort
+    ].forEach(enhanceAdminFilterSelect);
   }
 
   function getFilteredAdminCars() {
@@ -1819,7 +1909,7 @@
     var fuelFilter = String(f.fuel || "all").trim().toLowerCase();
     var statusFilter = String(f.status || "all").trim().toLowerCase();
 
-    var list = (Array.isArray(state.cars) ? state.cars : []).filter(function (c) {
+    var list = getActiveAdminCars().filter(function (c) {
       if (q) {
         var hay = [c.title, c.brand, c.model, c.status, getAdminCarBodyLabel(c), c.fuel, String(c.year)]
           .join(" ")
@@ -1877,8 +1967,9 @@
       els.resetFiltersBtn.hidden = !anyActive;
     }
     if (els.carsCount) {
+      var totalActive = getActiveAdminCars().length;
       els.carsCount.textContent =
-        "Показано " + filteredCount + " із " + state.cars.length + " авто на майданчику";
+        "Показано " + filteredCount + " із " + totalActive + " авто на майданчику";
     }
   }
 
@@ -1907,8 +1998,72 @@
     renderCarsList();
   }
 
+  function buildAdminCarStatsRow(car) {
+    if (!state.carViewsSupported) return null;
+    var carStat = (state.carViewsMap && state.carViewsMap[car.id]) || null;
+    var viewsNum = carStat ? Number(carStat.views) || 0 : 0;
+    var visitorsNum = carStat ? Number(carStat.visitors) || 0 : 0;
+    var contactsNum = carStat ? Number(carStat.contacts) || 0 : 0;
+
+    var statsRow = document.createElement("div");
+    statsRow.className = "admin-car-item__stats";
+
+    var viewsBadge = document.createElement("span");
+    viewsBadge.className = "admin-car-item__stat" + (viewsNum > 0 ? " has-views" : "");
+
+    var eyeSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    eyeSvg.setAttribute("width", "13");
+    eyeSvg.setAttribute("height", "13");
+    eyeSvg.setAttribute("viewBox", "0 0 24 24");
+    eyeSvg.setAttribute("fill", "none");
+    eyeSvg.setAttribute("stroke", "currentColor");
+    eyeSvg.setAttribute("stroke-width", "2.2");
+    eyeSvg.setAttribute("stroke-linecap", "round");
+    eyeSvg.setAttribute("stroke-linejoin", "round");
+    eyeSvg.setAttribute("aria-hidden", "true");
+    var eyePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    eyePath.setAttribute("d", "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z");
+    var eyeCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    eyeCircle.setAttribute("cx", "12");
+    eyeCircle.setAttribute("cy", "12");
+    eyeCircle.setAttribute("r", "3");
+    eyeSvg.appendChild(eyePath);
+    eyeSvg.appendChild(eyeCircle);
+    viewsBadge.appendChild(eyeSvg);
+
+    var viewsText = document.createElement("span");
+    viewsText.textContent =
+      "Переглядів: " +
+      formatStatNumber(viewsNum) +
+      (visitorsNum > 0 ? " (" + formatStatNumber(visitorsNum) + " люд.)" : "");
+    viewsBadge.appendChild(viewsText);
+    statsRow.appendChild(viewsBadge);
+
+    if (contactsNum > 0) {
+      var contactsBadge = document.createElement("span");
+      contactsBadge.className = "admin-car-item__stat admin-car-item__stat--contacts";
+      contactsBadge.textContent = "Звернень: " + formatStatNumber(contactsNum);
+      statsRow.appendChild(contactsBadge);
+    }
+
+    return statsRow;
+  }
+
+  function formatArchiveDateLabel(isoStr) {
+    if (!isoStr) return "";
+    var dt = new Date(isoStr);
+    if (isNaN(dt.getTime())) return "";
+    var dd = String(dt.getDate());
+    var mm = String(dt.getMonth() + 1);
+    var yyyy = String(dt.getFullYear());
+    if (dd.length < 2) dd = "0" + dd;
+    if (mm.length < 2) mm = "0" + mm;
+    return dd + "." + mm + "." + yyyy;
+  }
+
   function renderCarsList() {
-    els.tabCarsCount.textContent = String(state.cars.length);
+    var activeCars = getActiveAdminCars();
+    els.tabCarsCount.textContent = String(activeCars.length);
     els.carsList.innerHTML = "";
 
     var filtered = getFilteredAdminCars();
@@ -1917,7 +2072,10 @@
     if (filtered.length === 0) {
       var empty = document.createElement("p");
       empty.className = "panel-desc";
-      empty.textContent = state.cars.length === 0 ? "Авто на майданчику ще немає." : "За обраними параметрами авто не знайдено.";
+      empty.textContent =
+        activeCars.length === 0
+          ? "Активних авто на майданчику ще немає."
+          : "За обраними параметрами авто не знайдено.";
       els.carsList.appendChild(empty);
       return;
     }
@@ -1968,55 +2126,8 @@
       body.appendChild(title);
       body.appendChild(meta);
 
-      if (state.carViewsSupported) {
-        var carStat = (state.carViewsMap && state.carViewsMap[car.id]) || null;
-        var viewsNum = carStat ? Number(carStat.views) || 0 : 0;
-        var visitorsNum = carStat ? Number(carStat.visitors) || 0 : 0;
-        var contactsNum = carStat ? Number(carStat.contacts) || 0 : 0;
-
-        var statsRow = document.createElement("div");
-        statsRow.className = "admin-car-item__stats";
-
-        var viewsBadge = document.createElement("span");
-        viewsBadge.className = "admin-car-item__stat" + (viewsNum > 0 ? " has-views" : "");
-
-        var eyeSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-        eyeSvg.setAttribute("width", "13");
-        eyeSvg.setAttribute("height", "13");
-        eyeSvg.setAttribute("viewBox", "0 0 24 24");
-        eyeSvg.setAttribute("fill", "none");
-        eyeSvg.setAttribute("stroke", "currentColor");
-        eyeSvg.setAttribute("stroke-width", "2.2");
-        eyeSvg.setAttribute("stroke-linecap", "round");
-        eyeSvg.setAttribute("stroke-linejoin", "round");
-        eyeSvg.setAttribute("aria-hidden", "true");
-        var eyePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        eyePath.setAttribute("d", "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z");
-        var eyeCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        eyeCircle.setAttribute("cx", "12");
-        eyeCircle.setAttribute("cy", "12");
-        eyeCircle.setAttribute("r", "3");
-        eyeSvg.appendChild(eyePath);
-        eyeSvg.appendChild(eyeCircle);
-        viewsBadge.appendChild(eyeSvg);
-
-        var viewsText = document.createElement("span");
-        viewsText.textContent =
-          "Переглядів: " +
-          formatStatNumber(viewsNum) +
-          (visitorsNum > 0 ? " (" + formatStatNumber(visitorsNum) + " люд.)" : "");
-        viewsBadge.appendChild(viewsText);
-        statsRow.appendChild(viewsBadge);
-
-        if (contactsNum > 0) {
-          var contactsBadge = document.createElement("span");
-          contactsBadge.className = "admin-car-item__stat admin-car-item__stat--contacts";
-          contactsBadge.textContent = "Звернень: " + formatStatNumber(contactsNum);
-          statsRow.appendChild(contactsBadge);
-        }
-
-        body.appendChild(statsRow);
-      }
+      var statsRow = buildAdminCarStatsRow(car);
+      if (statsRow) body.appendChild(statsRow);
 
       body.appendChild(price);
       item.appendChild(body);
@@ -2027,29 +2138,48 @@
       var statusSelect = document.createElement("select");
       statusSelect.className = "status-select";
       statusSelect.setAttribute("aria-label", "Статус авто " + car.title);
-      CANONICAL_ADMIN_STATUSES.forEach(function (st) {
+      var hasCurrentStatus = false;
+      ACTIVE_CARD_STATUS_OPTIONS.forEach(function (optDef) {
         var opt = document.createElement("option");
-        opt.value = st;
-        opt.textContent = st;
-        if (st === car.status) opt.selected = true;
+        opt.value = optDef.value;
+        opt.textContent = optDef.label;
+        if (optDef.value === car.status) {
+          opt.selected = true;
+          hasCurrentStatus = true;
+        }
         statusSelect.appendChild(opt);
       });
+      if (!hasCurrentStatus && car.status) {
+        var customOpt = document.createElement("option");
+        customOpt.value = car.status;
+        customOpt.textContent = car.status;
+        customOpt.selected = true;
+        statusSelect.insertBefore(customOpt, statusSelect.firstChild);
+      }
       statusSelect.addEventListener("change", function () {
         var prevStatusVal = car.status || "В наявності";
+        var nextStatusVal = statusSelect.value;
         if (state.cloudError) {
           statusSelect.value = prevStatusVal;
           showToast("Немає зв'язку з хмарою Supabase — спочатку відновіть з'єднання");
           return;
         }
         statusSelect.disabled = true;
-        var updated = Object.assign({}, car, { status: statusSelect.value });
+        var updated = Object.assign({}, car, { status: nextStatusVal });
         store
           .upsertCar(updated, state.cars)
           .then(function () {
+            if (isAdminStatusArchived(nextStatusVal) && els.carId.value === car.id) {
+              resetCarForm();
+            }
             return refreshState();
           })
           .then(function () {
-            showToast("Статус оновлено");
+            showToast(
+              isAdminStatusArchived(nextStatusVal)
+                ? "Статус «Продано» збережено — авто перенесено в архів"
+                : "Статус оновлено"
+            );
           })
           .catch(function (err) {
             statusSelect.value = prevStatusVal;
@@ -2069,16 +2199,355 @@
         loadCarIntoForm(car);
       });
 
+      var archiveBtn = document.createElement("button");
+      archiveBtn.type = "button";
+      archiveBtn.className = "btn btn--archive-outline btn--sm";
+      archiveBtn.textContent = "В архів";
+      archiveBtn.title = "Приховати з сайту та перенести в архів";
+      archiveBtn.addEventListener("click", function () {
+        if (state.cloudError) {
+          showToast("Немає зв'язку з хмарою Supabase — спочатку відновіть з'єднання");
+          return;
+        }
+        archiveBtn.disabled = true;
+        statusSelect.disabled = true;
+        var archivedCar = Object.assign({}, car, { status: "Архів" });
+        store
+          .upsertCar(archivedCar, state.cars)
+          .then(function () {
+            if (els.carId.value === car.id) resetCarForm();
+            return refreshState();
+          })
+          .then(function () {
+            showToast("Авто перенесено в архів");
+          })
+          .catch(function (err) {
+            archiveBtn.disabled = false;
+            statusSelect.disabled = false;
+            handleActionError("Помилка: ", err);
+          });
+      });
+
+      btnRow.appendChild(editBtn);
+      btnRow.appendChild(archiveBtn);
+      controls.appendChild(statusSelect);
+      controls.appendChild(btnRow);
+      item.appendChild(controls);
+      els.carsList.appendChild(item);
+    });
+  }
+
+  function initArchiveFilterOptions() {
+    var prevBrand = String(els.archiveFilterBrand ? els.archiveFilterBrand.value || "all" : "all").toLowerCase();
+    var prevFuel = String(els.archiveFilterFuel ? els.archiveFilterFuel.value || "all" : "all").toLowerCase();
+
+    resetAdminSelectToAll(els.archiveFilterBrand);
+    resetAdminSelectToAll(els.archiveFilterFuel);
+
+    var brandMap = {};
+    var fuelMap = {};
+
+    getArchivedAdminCars().forEach(function (car) {
+      var rawBrand = normalizeCatalogLabel(car && car.brand);
+      var brandKey = rawBrand.toLowerCase();
+      if (brandKey && !brandMap[brandKey]) brandMap[brandKey] = rawBrand;
+
+      var rawFuel = capitalizeFirstLetter(car && car.fuel);
+      var fuelKey = rawFuel.toLowerCase();
+      if (fuelKey && !fuelMap[fuelKey]) fuelMap[fuelKey] = rawFuel;
+    });
+
+    var sortUk = function (map) {
+      return Object.keys(map).sort(function (a, b) {
+        return map[a].localeCompare(map[b], "uk");
+      });
+    };
+
+    state.archiveFilters.brand = populateAdminSelectFromMap(els.archiveFilterBrand, brandMap, sortUk(brandMap), prevBrand);
+    state.archiveFilters.fuel = populateAdminSelectFromMap(els.archiveFilterFuel, fuelMap, sortUk(fuelMap), prevFuel);
+  }
+
+  function getFilteredArchiveCars() {
+    var q = String(els.archiveSearch ? els.archiveSearch.value || "" : "").trim().toLowerCase();
+    var f = state.archiveFilters;
+    var brandFilter = String(f.brand || "all").trim().toLowerCase();
+    var reasonFilter = String(f.reason || "all").trim().toLowerCase();
+    var fuelFilter = String(f.fuel || "all").trim().toLowerCase();
+
+    var list = getArchivedAdminCars().filter(function (c) {
+      var rawSt = String((c && c.status) || "").trim().toLowerCase();
+      var reasonKey = rawSt === "продано" ? "продано" : "архів";
+      if (q) {
+        var hay = [c.title, c.brand, c.model, c.status, getAdminCarBodyLabel(c), c.fuel, String(c.year)]
+          .join(" ")
+          .toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      if (brandFilter !== "all" && String(c.brand || "").trim().toLowerCase() !== brandFilter) return false;
+      if (reasonFilter !== "all" && reasonKey !== reasonFilter) return false;
+      if (fuelFilter !== "all" && String(c.fuel || "").trim().toLowerCase() !== fuelFilter) return false;
+      return true;
+    });
+
+    if (f.sort === "price-asc") {
+      list.sort(function (a, b) { return Number(a.priceUsd) - Number(b.priceUsd); });
+    } else if (f.sort === "price-desc") {
+      list.sort(function (a, b) { return Number(b.priceUsd) - Number(a.priceUsd); });
+    } else if (f.sort === "year-desc") {
+      list.sort(function (a, b) { return Number(b.year) - Number(a.year); });
+    } else if (f.sort === "mileage-asc") {
+      list.sort(function (a, b) { return Number(a.mileageThousandKm) - Number(b.mileageThousandKm); });
+    } else {
+      list.sort(function (a, b) {
+        var ta = a && a.archivedAt ? Date.parse(a.archivedAt) : NaN;
+        var tb = b && b.archivedAt ? Date.parse(b.archivedAt) : NaN;
+        if (isNaN(ta)) ta = a && a.createdAt ? Date.parse(a.createdAt) : 0;
+        if (isNaN(tb)) tb = b && b.createdAt ? Date.parse(b.createdAt) : 0;
+        return (tb || 0) - (ta || 0);
+      });
+    }
+
+    return list;
+  }
+
+  function updateArchiveFilterHighlight(filteredCount) {
+    var f = state.archiveFilters;
+    var searchActive = Boolean(String(els.archiveSearch ? els.archiveSearch.value || "" : "").trim());
+    var controls = [
+      { slot: els.archiveFilterBrand ? els.archiveFilterBrand.closest(".filter-slot") : null, active: f.brand !== "all" },
+      { slot: els.archiveFilterReason ? els.archiveFilterReason.closest(".filter-slot") : null, active: f.reason !== "all" },
+      { slot: els.archiveFilterFuel ? els.archiveFilterFuel.closest(".filter-slot") : null, active: f.fuel !== "all" },
+      { slot: els.archiveFilterSort ? els.archiveFilterSort.closest(".filter-slot") : null, active: f.sort !== "default" }
+    ];
+
+    var anyActive = searchActive;
+    controls.forEach(function (item) {
+      if (item.slot) item.slot.classList.toggle("is-filtered", item.active);
+      if (item.active) anyActive = true;
+    });
+
+    if (els.archiveResetFiltersBtn) {
+      els.archiveResetFiltersBtn.hidden = !anyActive;
+    }
+    if (els.archiveCount) {
+      var totalArchived = getArchivedAdminCars().length;
+      els.archiveCount.textContent =
+        "Показано " + filteredCount + " із " + totalArchived + " авто в архіві";
+    }
+  }
+
+  function resetArchiveFilters() {
+    state.archiveFilters = {
+      brand: "all",
+      reason: "all",
+      fuel: "all",
+      sort: "default"
+    };
+    if (els.archiveSearch) els.archiveSearch.value = "";
+    if (els.archiveFilterBrand) els.archiveFilterBrand.value = "all";
+    if (els.archiveFilterReason) els.archiveFilterReason.value = "all";
+    if (els.archiveFilterFuel) els.archiveFilterFuel.value = "all";
+    if (els.archiveFilterSort) els.archiveFilterSort.value = "default";
+    syncAllAdminFilterSelects();
+    renderArchiveList();
+  }
+
+  function renderArchiveList() {
+    var archivedCars = getArchivedAdminCars();
+    if (els.tabArchiveCount) {
+      els.tabArchiveCount.textContent = String(archivedCars.length);
+    }
+    if (!els.archiveList) return;
+    els.archiveList.innerHTML = "";
+
+    var filtered = getFilteredArchiveCars();
+    updateArchiveFilterHighlight(filtered.length);
+
+    if (filtered.length === 0) {
+      var empty = document.createElement("p");
+      empty.className = "panel-desc";
+      empty.textContent =
+        archivedCars.length === 0
+          ? "Архів порожній. Перенесені в архів або продані авто з'являться тут."
+          : "За обраними фільтрами в архіві авто не знайдено.";
+      els.archiveList.appendChild(empty);
+      return;
+    }
+
+    filtered.forEach(function (car) {
+      var isSold = String(car.status || "").trim().toLowerCase() === "продано";
+      var currentArchiveVal = isSold ? "Продано" : "Архів";
+
+      var item = document.createElement("div");
+      item.className = "admin-car-item admin-car-item--archived";
+
+      var img = document.createElement("img");
+      img.className = "admin-car-item__img";
+      img.src = car.image;
+      img.alt = car.title;
+      img.onerror = function () {
+        if (img._fallbackApplied) return;
+        img._fallbackApplied = true;
+        img.src = "assets/img/hero.jpg";
+      };
+      item.appendChild(img);
+
+      var body = document.createElement("div");
+      body.className = "admin-car-item__body";
+
+      var badgesRow = document.createElement("div");
+      badgesRow.className = "admin-archive-badges";
+
+      var reasonBadge = document.createElement("span");
+      reasonBadge.className =
+        "admin-archive-badge " + (isSold ? "admin-archive-badge--sold" : "admin-archive-badge--archived");
+      reasonBadge.textContent = isSold ? "Продано" : "В архіві";
+      badgesRow.appendChild(reasonBadge);
+
+      var archiveDateText = formatArchiveDateLabel(car.archivedAt);
+      if (archiveDateText) {
+        var dateSpan = document.createElement("span");
+        dateSpan.className = "admin-archive-date";
+        dateSpan.textContent = "з " + archiveDateText;
+        badgesRow.appendChild(dateSpan);
+      }
+
+      var title = document.createElement("h3");
+      title.className = "admin-car-item__title";
+      title.textContent = car.title;
+
+      var mediaList = Array.isArray(car.images) ? car.images : [car.image];
+      var videoCnt = mediaList.filter(isVideo).length;
+      var photoCnt = mediaList.length - videoCnt;
+      var meta = document.createElement("div");
+      meta.className = "admin-car-item__meta";
+      meta.textContent =
+        car.year + " р. · " + car.mileageText + " · " + car.fuel +
+        " · Фото: " + photoCnt + (videoCnt > 0 ? " · Відео: " + videoCnt : "");
+
+      var price = document.createElement("div");
+      price.className = "admin-car-item__price";
+      if (car.oldPriceUsd != null && Number(car.oldPriceUsd) > Number(car.priceUsd) && Number(car.priceUsd) > 0) {
+        var oldPriceSpan = document.createElement("span");
+        oldPriceSpan.className = "admin-car-item__old-price";
+        oldPriceSpan.textContent = formatAdminUsd(car.oldPriceUsd);
+        price.appendChild(oldPriceSpan);
+      }
+      var curPriceSpan = document.createElement("span");
+      curPriceSpan.textContent = formatAdminUsd(car.priceUsd);
+      price.appendChild(curPriceSpan);
+
+      body.appendChild(badgesRow);
+      body.appendChild(title);
+      body.appendChild(meta);
+
+      var statsRow = buildAdminCarStatsRow(car);
+      if (statsRow) body.appendChild(statsRow);
+
+      body.appendChild(price);
+      item.appendChild(body);
+
+      var controls = document.createElement("div");
+      controls.className = "admin-car-item__controls";
+
+      var statusSelect = document.createElement("select");
+      statusSelect.className = "status-select";
+      statusSelect.setAttribute("aria-label", "Статус або відновлення авто " + car.title);
+      ARCHIVE_CARD_STATUS_OPTIONS.forEach(function (optDef) {
+        var opt = document.createElement("option");
+        opt.value = optDef.value;
+        opt.textContent = optDef.label;
+        if (optDef.value === currentArchiveVal) opt.selected = true;
+        statusSelect.appendChild(opt);
+      });
+      statusSelect.addEventListener("change", function () {
+        var nextVal = statusSelect.value;
+        if (state.cloudError) {
+          statusSelect.value = currentArchiveVal;
+          showToast("Немає зв'язку з хмарою Supabase — спочатку відновіть з'єднання");
+          return;
+        }
+        statusSelect.disabled = true;
+        var updated = Object.assign({}, car, { status: nextVal });
+        store
+          .upsertCar(updated, state.cars)
+          .then(function () {
+            return refreshState();
+          })
+          .then(function () {
+            showToast(
+              isAdminStatusArchived(nextVal)
+                ? "Статус в архіві оновлено"
+                : "Авто відновлено на вітрину («" + nextVal + "»)"
+            );
+          })
+          .catch(function (err) {
+            statusSelect.value = currentArchiveVal;
+            statusSelect.disabled = false;
+            handleActionError("Помилка: ", err);
+          });
+      });
+
+      var btnRow = document.createElement("div");
+      btnRow.className = "item-btn-row";
+
+      var restoreBtn = document.createElement("button");
+      restoreBtn.type = "button";
+      restoreBtn.className = "btn btn--restore btn--sm";
+      restoreBtn.textContent = "Відновити";
+      restoreBtn.title = "Повернути авто на вітрину «Авто в наявності»";
+      restoreBtn.addEventListener("click", function () {
+        if (state.cloudError) {
+          showToast("Немає зв'язку з хмарою Supabase — спочатку відновіть з'єднання");
+          return;
+        }
+        restoreBtn.disabled = true;
+        statusSelect.disabled = true;
+        var restored = Object.assign({}, car, { status: "В наявності" });
+        store
+          .upsertCar(restored, state.cars)
+          .then(function () {
+            return refreshState();
+          })
+          .then(function () {
+            showToast("Авто відновлено у «В наявності»");
+          })
+          .catch(function (err) {
+            restoreBtn.disabled = false;
+            statusSelect.disabled = false;
+            handleActionError("Помилка: ", err);
+          });
+      });
+
+      var editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn--outline btn--sm";
+      editBtn.textContent = "Редагувати";
+      editBtn.addEventListener("click", function () {
+        activateAdminTab("cars");
+        loadCarIntoForm(car);
+      });
+
       var delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "btn btn--danger-outline btn--sm";
       delBtn.textContent = "Видалити";
+      delBtn.title = "Видалити з бази та Storage назавжди";
       delBtn.addEventListener("click", function () {
         if (state.cloudError) {
           showToast("Немає зв'язку з хмарою Supabase — спочатку відновіть з'єднання");
           return;
         }
-        if (!window.confirm("Видалити " + car.title + " з майданчика?")) return;
+        if (
+          !window.confirm(
+            "Видалити «" +
+              car.title +
+              "» з архіву НАЗАВЖДИ разом із усіма фото? Цю дію неможливо скасувати."
+          )
+        ) {
+          return;
+        }
+        delBtn.disabled = true;
         store
           .deleteCar(car.id, state.cars)
           .then(function () {
@@ -2086,19 +2555,21 @@
             return refreshState();
           })
           .then(function () {
-            showToast("Авто видалено");
+            showToast("Авто остаточно видалено з архіву");
           })
           .catch(function (err) {
+            delBtn.disabled = false;
             handleActionError("Помилка: ", err);
           });
       });
 
+      btnRow.appendChild(restoreBtn);
       btnRow.appendChild(editBtn);
       btnRow.appendChild(delBtn);
       controls.appendChild(statusSelect);
       controls.appendChild(btnRow);
       item.appendChild(controls);
-      els.carsList.appendChild(item);
+      els.archiveList.appendChild(item);
     });
   }
 
@@ -2142,6 +2613,7 @@
           els.adminViewsSqlBanner.hidden = !(res && res.needsSqlUpdate);
         }
         renderCarsList();
+        renderArchiveList();
       })
       .catch(function (err) {
         if (err && err.code === "AUTH_EXPIRED") {
@@ -2151,7 +2623,7 @@
   }
 
   function refreshState() {
-    return store.loadPublicState().then(function (data) {
+    return store.loadPublicState({ includeArchived: true, useAuth: true }).then(function (data) {
       state.config = data.config;
       state.cars = data.cars;
       state.cloudError = Boolean(data.cloudError);
@@ -2159,8 +2631,10 @@
         els.cloudErrorBanner.hidden = !state.cloudError;
       }
       initAdminFilterOptions();
+      initArchiveFilterOptions();
       syncAllAdminFilterSelects();
       renderCarsList();
+      renderArchiveList();
       populateSettingsForm();
       refreshCarViewCounts();
       adminCombos.forEach(function (combo) {
@@ -2178,11 +2652,14 @@
               sb.url +
               "). Перевірте інтернет та оновіть сторінку.";
           } else if (data.hasCloudRows) {
+            var activeCount = getActiveAdminCars().length;
+            var archivedCount = getArchivedAdminCars().length;
             els.cloudStatusText.textContent =
               "Підключено Supabase (" +
               sb.url +
               "). У хмарі активних авто: " +
-              state.cars.length +
+              activeCount +
+              (archivedCount > 0 ? " (в архіві: " + archivedCount + ")" : "") +
               ". Усі зміни зберігаються напряму в базі.";
           } else {
             els.cloudStatusText.textContent =
@@ -2544,29 +3021,33 @@
     if (els.analyticsIgnoreSelf && store.isAnalyticsSelfIgnored) {
       els.analyticsIgnoreSelf.checked = store.isAnalyticsSelfIgnored();
     }
-    refreshState().then(function () {
-      var sb = store.getSupabaseConfig();
-      if (sb.configured && !state.cloudError && !autoOrphanCleanupDone && store.cleanupOrphanedStorageFiles) {
-        autoOrphanCleanupDone = true;
-        store
-          .cleanupOrphanedStorageFiles({
-            minAgeMs: 24 * 60 * 60 * 1000,
-            excludeUrls: state.photos
-          })
-          .then(function (res) {
-            if (res && res.deleted > 0) {
-              showToast(
-                "Автоматично прибрано зайвих дублікатів у Storage: " +
-                  res.deleted +
-                  " (" +
-                  formatBytesMb(res.freedBytes) +
-                  ")"
-              );
-            }
-          })
-          .catch(function () {});
-      }
-    });
+    refreshState()
+      .then(function () {
+        var sb = store.getSupabaseConfig();
+        if (sb.configured && !state.cloudError && !autoOrphanCleanupDone && store.cleanupOrphanedStorageFiles) {
+          autoOrphanCleanupDone = true;
+          store
+            .cleanupOrphanedStorageFiles({
+              minAgeMs: 24 * 60 * 60 * 1000,
+              excludeUrls: state.photos
+            })
+            .then(function (res) {
+              if (res && res.deleted > 0) {
+                showToast(
+                  "Автоматично прибрано зайвих дублікатів у Storage: " +
+                    res.deleted +
+                    " (" +
+                    formatBytesMb(res.freedBytes) +
+                    ")"
+                );
+              }
+            })
+            .catch(function () {});
+        }
+      })
+      .catch(function (err) {
+        handleActionError("", err);
+      });
   }
 
   function setPasswordVisibility(inputEl, visible) {
@@ -2626,19 +3107,7 @@
 
     els.tabs.forEach(function (tab) {
       tab.addEventListener("click", function () {
-        var target = tab.getAttribute("data-tab");
-        els.tabs.forEach(function (t) {
-          var active = t === tab;
-          t.classList.toggle("is-active", active);
-          t.setAttribute("aria-selected", String(active));
-        });
-        els.panelCars.hidden = target !== "cars";
-        if (els.panelAnalytics) els.panelAnalytics.hidden = target !== "analytics";
-        els.panelSettings.hidden = target !== "settings";
-        els.panelDeploy.hidden = target !== "deploy";
-        if (target === "analytics") {
-          fetchSiteAnalytics(false);
-        }
+        activateAdminTab(tab.getAttribute("data-tab"));
       });
     });
 
@@ -2682,6 +3151,7 @@
           .then(function () {
             state.carViewsMap = {};
             renderCarsList();
+            renderArchiveList();
             showToast("Статистику очищено");
             return fetchSiteAnalytics(false);
           })
@@ -2695,7 +3165,7 @@
     }
 
     function copyAnalyticsSqlToClipboard() {
-      fetch("supabase-analytics.sql?v=20261220b", { cache: "no-store" })
+      fetch("supabase-analytics.sql?v=20261230a", { cache: "no-store" })
         .then(function (res) {
           if (!res.ok) throw new Error("HTTP " + res.status);
           return res.text();
@@ -2838,6 +3308,7 @@
     }
     els.carPrice.addEventListener("input", updateDiscountPreview);
     if (els.carOldPrice) els.carOldPrice.addEventListener("input", updateDiscountPreview);
+    if (els.carStatus) els.carStatus.addEventListener("change", updateSubmitBtnState);
 
     els.carForm.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -2959,11 +3430,15 @@
           return refreshState();
         })
         .then(function () {
-          showToast(
-            hasCustomMedia
-              ? "Авто збережено на майданчик"
-              : "Авто збережено зі стандартною обкладинкою (додайте власні фото)"
-          );
+          if (isAdminCarArchived(carPayload)) {
+            showToast("Авто збережено в архів");
+          } else {
+            showToast(
+              hasCustomMedia
+                ? "Авто збережено на майданчик"
+                : "Авто збережено зі стандартною обкладинкою (додайте власні фото)"
+            );
+          }
         })
         .catch(function (err) {
           handleActionError("Помилка збереження: ", err);
@@ -3172,6 +3647,37 @@
 
     if (els.resetFiltersBtn) {
       els.resetFiltersBtn.addEventListener("click", resetAdminFilters);
+    }
+
+    if (els.archiveSearch) {
+      els.archiveSearch.addEventListener("input", renderArchiveList);
+    }
+    if (els.archiveFilterBrand) {
+      els.archiveFilterBrand.addEventListener("change", function (e) {
+        state.archiveFilters.brand = e.target.value;
+        renderArchiveList();
+      });
+    }
+    if (els.archiveFilterReason) {
+      els.archiveFilterReason.addEventListener("change", function (e) {
+        state.archiveFilters.reason = e.target.value;
+        renderArchiveList();
+      });
+    }
+    if (els.archiveFilterFuel) {
+      els.archiveFilterFuel.addEventListener("change", function (e) {
+        state.archiveFilters.fuel = e.target.value;
+        renderArchiveList();
+      });
+    }
+    if (els.archiveFilterSort) {
+      els.archiveFilterSort.addEventListener("change", function (e) {
+        state.archiveFilters.sort = e.target.value;
+        renderArchiveList();
+      });
+    }
+    if (els.archiveResetFiltersBtn) {
+      els.archiveResetFiltersBtn.addEventListener("click", resetArchiveFilters);
     }
 
     els.settingsForm.addEventListener("submit", function (e) {
