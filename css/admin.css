@@ -231,6 +231,14 @@ textarea {
   font-weight: 800;
 }
 
+.panel-subdesc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  max-width: 680px;
+}
+
 .settings-card {
   max-width: 760px;
   display: flex;
@@ -1287,6 +1295,51 @@ textarea {
   background-color: #ffffff;
 }
 
+.admin-car-item--archived {
+  background-color: #fafafa;
+  border-color: #e2e8f0;
+}
+
+.admin-car-item--archived .admin-car-item__img {
+  opacity: 0.9;
+}
+
+.admin-archive-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.admin-archive-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.admin-archive-badge--archived {
+  background-color: #e5e7eb;
+  color: #374151;
+}
+
+.admin-archive-badge--sold {
+  background-color: #fee2e2;
+  color: #b91c1c;
+}
+
+.admin-archive-date {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
 .admin-car-item__img {
   width: 104px;
   height: 78px;
@@ -1417,6 +1470,35 @@ textarea {
   background-color: transparent;
   border: 1.5px solid var(--danger);
   color: var(--danger);
+}
+
+.btn--danger-outline:hover {
+  background-color: #fef2f2;
+}
+
+.btn--archive-outline {
+  background-color: #fffaf5;
+  border: 1.5px solid #fdba74;
+  color: #9a3412;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn--archive-outline:hover {
+  background-color: #ffedd5;
+  border-color: var(--brand-orange);
+  color: #7c2d12;
+}
+
+.btn--restore {
+  background-color: var(--green);
+  border: 1.5px solid var(--green);
+  color: #ffffff;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn--restore:hover {
+  background-color: #236332;
+  border-color: #236332;
 }
 
 .admin-header .btn--danger-outline {

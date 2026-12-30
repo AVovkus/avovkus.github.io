@@ -129,7 +129,8 @@ begin
       select coalesce(nullif(btrim(c.title), ''), v_car_title)
         into v_db_title
       from public.cars c
-      where c.id = v_car_id;
+      where c.id = v_car_id
+        and lower(btrim(coalesce(c.status, ''))) not in ('архів', 'продано');
       if not found then
         return false;
       end if;

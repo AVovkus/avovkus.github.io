@@ -442,7 +442,7 @@
     moto: "Мотоцикл"
   };
 
-  var CANONICAL_STATUSES = ["В наявності", "В дорозі", "Бронь", "Продано"];
+  var CANONICAL_STATUSES = ["В наявності", "В дорозі", "Бронь"];
 
   function capitalizeLabel(text) {
     var str = String(text || "").trim();
@@ -468,24 +468,38 @@
       .toLowerCase();
   }
 
+  function isCarArchived(car) {
+    if (!car) return false;
+    if (window.LubeAvtoStore && typeof window.LubeAvtoStore.isArchivedCar === "function") {
+      return window.LubeAvtoStore.isArchivedCar(car);
+    }
+    var st = getCarStatusLabel(car).trim().toLowerCase();
+    return Boolean(car.isArchived) || st === "архів" || st === "продано";
+  }
+
   function isCarInTransit(car) {
+    if (isCarArchived(car)) return false;
     return getCarStatusLabel(car).trim().toLowerCase() === "в дорозі";
   }
 
   function isCarAvailableOnLot(car) {
+    if (isCarArchived(car)) return false;
     var status = getCarStatusLabel(car).trim().toLowerCase();
     return !status || status === "в наявності";
   }
 
   function getCarsForPage(pageName) {
+    var activeCars = cars.filter(function (c) {
+      return !isCarArchived(c);
+    });
     var page = String(pageName || getCurrentPageName() || "").trim().toLowerCase();
     if (page === "transit") {
-      return cars.filter(isCarInTransit);
+      return activeCars.filter(isCarInTransit);
     }
     if (page === "lot") {
-      return cars.filter(isCarAvailableOnLot);
+      return activeCars.filter(isCarAvailableOnLot);
     }
-    return cars.slice();
+    return activeCars;
   }
 
   function populateSelectFromMap(selectEl, labelMap, keys, prevValue) {
